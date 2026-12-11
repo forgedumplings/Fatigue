@@ -16,6 +16,18 @@ const store = {
   set(key, value) { localStorage.setItem('otp.' + key, JSON.stringify(value)); },
 };
 
+// Adds an "All" list per site: every role's shifts together. They go last, so a
+// single role still wins when a roster matches it just as well.
+function withAllRoles(groups) {
+  const out = [...groups];
+  for (const site of new Set(groups.map(g => g.site))) {
+    const mine = groups.filter(g => g.site === site);
+    if (mine.length < 2) continue;
+    out.push({ id: `${site}-ALL`, site, role: 'All', days: [0, 1, 2, 3, 4, 5, 6].map(d => [...new Set(mine.flatMap(g => g.days[d]))].sort()) });
+  }
+  return out;
+}
+
 const state = {
   source: null,                 // 'link' | 'file' | 'sample'
   link: store.get('link', ''),
@@ -26,7 +38,7 @@ const state = {
   ignored: store.get('ignored', []),
   otMarks: store.get('otMarks', {}),         // per-event override: true = overtime, false = rostered
   rules: DEFAULT_RULES,                      // fixed: not editable in the app
-  catalogue: SHIFT_GROUPS.length ? { groups: SHIFT_GROUPS } : null,   // shifts by category and weekday
+  catalogue: SHIFT_GROUPS.length ? { groups: withAllRoles(SHIFT_GROUPS) } : null,   // shifts by category and weekday
   group: store.get('group', null),
   weeks: 8,                                  // always the next 8 weeks
   selected: null,               // start-of-day timestamp of the selected cell
@@ -297,7 +309,7 @@ function shiftOn(day, entry) {
 }
 
 const groupShifts = (g, day) => (g.days[(new Date(day).getDay() + 6) % 7] || []).map(x => shiftOn(day, x));
-const groupName = g => `${g.site}${g.role ? ` ${g.role}` : ''}`;
+const groupName = g => `${g.site}${g.role && g.role !== 'All' ? ` ${g.role}` : ''}`;
 
 // Which category the rostered shifts around a day look like: the one whose listed
 // start times and lengths match most of the rostered shifts within two weeks either
@@ -312,10 +324,15 @@ function homeGroup(day) {
   const mine = nearby.map(key);
   // A site named in most of the titles (THO, BAL, RO) narrows the choice to that site.
   const sites = [...new Set(state.catalogue.groups.map(g => g.site))];
-  const named = sites.find(site => nearby.filter(s => new RegExp(String.raw`\b${site}\b`, 'i').test(s.title)).length * 2 > nearby.length);
+  // The same goes for a role. WES means THO; HIC, HICA or EOS means CSP; HUB means DM.
+  const SITE_WORDS = { THO: 'THO|WES' }, ROLE_WORDS = { CSP: 'CSP|HICA?|EOS', DM: 'DM|DTM|HUB' };
+  const mostly = words => nearby.filter(s => new RegExp(String.raw`\b(${words})\b`, 'i').test(s.title)).length * 2 > nearby.length;
+  const named = sites.find(site => mostly(SITE_WORDS[site] || site));
+  const role = Object.keys(ROLE_WORDS).find(r => mostly(ROLE_WORDS[r]));
   let best = null, bestHits = 0;
   for (const g of state.catalogue.groups) {
     if (named && g.site !== named) continue;
+    if (role && state.catalogue.groups.some(x => x.site === g.site && x.role === role) && g.role !== role) continue;
     const listed = new Set(g.days.flat().map(x => { const [t, h] = x.split('/'); return `${Number(t.slice(0, 2)) * 60 + Number(t.slice(2))}/${Number(h)}`; }));
     const hits = mine.filter(k => listed.has(k)).length;
     if (hits > bestHits) { best = g; bestHits = hits; }
