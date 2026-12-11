@@ -25,7 +25,7 @@ The defaults below can be changed under **Limits** in the app.
 | Rule | Default |
 |---|---|
 | Hours in any rolling 7 days | 60 |
-| Hours in a 28-day roster cycle | 240 |
+| Hours in any rolling 28 days | 240 |
 | Break between shifts | 10 h |
 | Consecutive night shifts | 3 |
 | Break after 2 or more nights | 48 h |

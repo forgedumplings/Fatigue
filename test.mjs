@@ -101,14 +101,16 @@ assert.equal(Math.max(...series.map(p => p.hours)), 60);
 // 28-day limit counted per roster cycle (Mondays, 28 days apart).
 {
   const { cycleOf } = await import('./engine.js');
-  const c = cycleOf(at(2026, 12, 20, 9), R);
+  const C = { ...R, cycleStart: '2026-12-07' };
+  const c = cycleOf(at(2026, 12, 20, 9), C);
+  assert.equal(cycleOf(at(2026, 12, 20, 9), R), null);          // rolling by default
   assert.deepEqual([c.start, c.end], [at(2026, 12, 7), at(2027, 1, 4)]);
-  assert.equal(cycleOf(at(2026, 12, 6, 23), R).end, at(2026, 12, 7));
-  assert.equal(new Date(cycleOf(at(2027, 6, 1), R).start).getDay(), 1);
+  assert.equal(cycleOf(at(2026, 12, 6, 23), C).end, at(2026, 12, 7));
+  assert.equal(new Date(cycleOf(at(2027, 6, 1), C).start).getDay(), 1);
   // 19 x 12 h = 228 h inside one cycle; a 13 h shift would pass 240 h, a 12 h shift lands on it.
   const heavy = [];
   for (let d = 7; d <= 25; d++) heavy.push({ start: at(2026, 12, d, 7), end: at(2026, 12, d, 19) });
-  const loose = { ...R, max7: 999, maxConsec: 99, keepBlockBreak: false, maxOtPerBreak: 0 };
+  const loose = { ...C, max7: 999, maxConsec: 99, keepBlockBreak: false, maxOtPerBreak: 0 };
   const big = evaluate(heavy, ot(at(2026, 12, 27, 7), at(2026, 12, 27, 20)), loose);
   assert.deepEqual(big.violations.map(v => v.rule), ['max28']);
   assert.equal(big.peak28, 241);

@@ -18,9 +18,9 @@ export const DEFAULT_RULES = {
   otMax: 14,           // longest overtime shift to suggest
   maxOtPerBreak: 2,    // first without an FSAT, second with one
   step: 0.25,          // duration granularity, hours
-  // The 28-day limit is counted per roster cycle: fixed 28-day blocks starting on
-  // this Monday (local date, yyyy-mm-dd). Empty string = rolling 28 days instead.
-  cycleStart: '2026-12-07',
+  // The 28-day limit is rolling by default. Set a Monday (local date, yyyy-mm-dd)
+  // to count it per roster cycle instead: fixed 28-day blocks from that date.
+  cycleStart: '',
 };
 
 // Start and end of the roster cycle containing time t, or null when rolling.

@@ -112,12 +112,12 @@
     <summary>Limits</summary>
     <div class="grid">
       <label>Hours in 7 days <input data-rule="max7" type="number" step="0.25" min="1"></label>
-      <label>Hours in a 28-day cycle <input data-rule="max28" type="number" step="0.25" min="1"></label>
+      <label>Hours in 28 days <input data-rule="max28" type="number" step="0.25" min="1"></label>
       <label>Break between shifts (h) <input data-rule="minBreak" type="number" step="0.25" min="0"></label>
       <label>Shortest overtime shift (h) <input data-rule="otMin" type="number" step="0.25" min="1"></label>
       <label>Longest overtime shift (h) <input data-rule="otMax" type="number" step="0.25" min="1"></label>
       <label>Overtime shifts per break <input data-rule="maxOtPerBreak" type="number" step="1" min="1"></label>
-      <label>Roster cycle starts (a Monday; blank for rolling 28 days) <input data-rule="cycleStart" type="date"></label>
+      <label>Count 28 days per roster cycle from (a Monday; blank = rolling) <input data-rule="cycleStart" type="date"></label>
       <label class="check"><input data-rule="keepBlockBreak" type="checkbox"> Keep a 48 h break in each break</label>
       <button id="resetRules">Reset to defaults</button>
     </div>
