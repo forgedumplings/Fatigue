@@ -465,7 +465,7 @@ function addTrial(day) {
   render();
 }
 // Put one of the day's real shifts on that day, replacing any trial already there.
-const isList = () => window.matchMedia('(max-width: 959px)').matches;       // one day per row
+const isList = () => window.matchMedia('(max-width: 699px), (max-height: 499px)').matches;   // one day per row
 const isTouch = () => window.matchMedia('(pointer: coarse)').matches;
 
 // Choosing a shift only marks it. It shows what the shift would rule out and
@@ -702,7 +702,7 @@ function renderGrid() {
       lines.map(p => el('div', { class: `pickline${p.status === 'fsat' || p.fsat ? ' f' : ''}${p.order ? ' picked' : ''}`, 'data-s': p.start, 'data-e': p.end,
         onclick: e => { e.stopPropagation(); chooseShift(t, p.start, p.end); } },
         el('span', { class: `dn${isNight(p) ? ' ns' : ''}`, title: isNight(p) ? 'Night shift' : 'Day or afternoon shift' }, isNight(p) ? 'N' : 'D'),
-        `${hhmm(p.start)}–${hhmm(p.end)} ${fmtDot(p.hours)}hr`)),
+        `${hhmm(p.start)}–${hhmm(p.end)}`, el('span', { class: 'hrs' }, ` ${fmtDot(p.hours)}hr`))),
       pick && el('div', { class: 'badge', title: 'Best order to book shifts in this break, for the most hours' }, `${ordinal(pick.order)} pick`),
       // List layout: explicit buttons, so a touch while scrolling never opens or changes anything.
       list && mineHere && rowBtn('Remove', () => removeMine(mineHere.id), ' rm'),

@@ -383,7 +383,7 @@ dialog#pop .side { position: static; padding: 0; border: 0; background: none; }
 .cell .wd { display: none; }
 
 /* ---------- phones and upright tablets: one day per row ---------- */
-@media (max-width: 959px) {
+@media (max-width: 699px), (max-height: 499px) {
   body { padding: 14px 12px 40px; }
   h1 { font-size: 20px; }
   .top { align-items: center; }
@@ -430,7 +430,7 @@ dialog#pop .side { position: static; padding: 0; border: 0; background: none; }
 }
 
 /* Upright tablets: the list sits in a centred column with the summary beside the meters. */
-@media (min-width: 600px) and (max-width: 959px) {
+@media (min-width: 600px) and (max-width: 699px) {
   main#results { max-width: 640px; margin: 0 auto; }
   .steps { grid-template-columns: 1fr 1fr; }
 }
@@ -454,7 +454,7 @@ body.confirming { padding-bottom: 110px; }
 .toast button.link { color: inherit; font-weight: 700; padding: 6px 2px; }
 body.confirming .toast { bottom: 96px; }
 .rowbtn { display: none; }
-@media (max-width: 959px) {
+@media (max-width: 699px), (max-height: 499px) {
   .cell { cursor: default; }
   .cell:hover { border-color: var(--line); }
   .rowbtn { display: inline-block; justify-self: start; margin-top: 6px; padding: 8px 14px; min-height: 40px; font-size: 14px; border-radius: 9px; }
@@ -474,4 +474,29 @@ body.confirming .toast { bottom: 96px; }
   color: #fff; background: var(--no); border-radius: 4px; padding: 1px 6px; }
 .cell.xout .roll { visibility: hidden; }
 .cell.xout .rowbtn { display: none; }
-@media (max-width: 959px) { .chip span { display: block; font-size: 13px; } .cell.xout::after { top: 8px; right: 10px; font-size: 11px; } }
+@media (max-width: 699px), (max-height: 499px) { .chip span { display: block; font-size: 13px; } .cell.xout::after { top: 8px; right: 10px; font-size: 11px; } }
+
+/* ---------- which layout, by screen ----------
+   Under 700 px wide, or under 500 px tall (a phone on its side): one day per row.
+   700 to 959 px (an upright tablet, a narrow window): a compact week grid.
+   960 px and wider: the full week grid. */
+@media (min-width: 700px) and (max-width: 959px) and (min-height: 500px) {
+  body { padding-top: 14px; }
+  .sub { display: none; }
+  .now { display: block; margin: 12px 0 4px; }
+  .dow, .cal { grid-template-columns: 24px repeat(7, minmax(0, 1fr)); gap: 3px; }
+  .cal { row-gap: 8px; }
+  .month { font-size: 10px; padding-right: 2px; letter-spacing: 0; }
+  .cell { padding: 4px 4px 5px; gap: 1px; }
+  .cell .num { font-size: 12px; }
+  .cell .roll { font-size: 9px; }
+  .cell .free i { font-size: 8.5px; }
+  .cell .free b { font-size: 10px; letter-spacing: -.03em; }
+  .cell .sughead { font-size: 8px; letter-spacing: 0; }
+  .cell .pickline { font-size: 10px; gap: 2px; }
+  .cell .pickline .hrs { display: none; }
+  .cell .dn { width: 11px; height: 11px; line-height: 11px; font-size: 8px; }
+  .chip { font-size: 10.5px; }
+  .cell > .badge { left: 22px; font-size: 8px; padding: 0 4px; }
+  .cell.xout::after { content: 'OUT'; font-size: 8px; padding: 0 4px; top: 4px; right: 4px; }
+}
