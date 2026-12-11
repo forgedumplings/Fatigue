@@ -3,5 +3,4 @@
 *.ics
 
 node_modules/
-.claude/
 .env

@@ -10,19 +10,26 @@ own fitness for work.
 
 ## What it does
 
-- Reads shifts from a private iCal link (Google Calendar "secret address", or an
-  Apple Calendar public link) or an uploaded `.ics` file.
-- Shows a month grid: rostered shifts, days where overtime fits, days that need a
-  fatigue self-assessment (FSAT), and days where no overtime is allowed.
-- Click a day to add a trial shift. The days around it update straight away.
-- Hover a day to see which 7 days make up its rolling total.
-- A chart shows your rolling 7-day hours with and without a shift.
+- Reads shifts from a private calendar link (Google, Apple or Outlook) or an
+  uploaded `.ics` file.
+- Shows the next 8 weeks: rostered shifts, days where an extra shift fits, days
+  that need a fatigue self-assessment (FSAT), and days where none is allowed.
+- Suggests a day shift and a night shift for each possible day, and the best
+  first and second shift to take in each break.
+- Click a day to choose a shift; the days around it update straight away.
+- Works on phones and tablets as a day-by-day list, and can be installed as an app.
 
-## Rules it applies
+## Calendar titles
 
-The defaults below can be changed under **Limits** in the app.
+| Title contains | Read as |
+|---|---|
+| `OT` or `SWAP` | An extra shift |
+| `SDO`, `SICK`, `TB`, `FAMILY` or `SWAP OUT` | Not worked; left out |
+| Anything else | A normal rostered shift |
 
-| Rule | Default |
+## Rules
+
+| Rule | Limit |
 |---|---|
 | Hours in any rolling 7 days | 60 |
 | Hours in any rolling 28 days | 240 |
@@ -30,10 +37,9 @@ The defaults below can be changed under **Limits** in the app.
 | Consecutive night shifts | 3 |
 | Break after 2 or more nights | 48 h |
 | Unbroken rest kept in each break between blocks | 48 h |
-| Overtime shifts per break | 2 (first without an FSAT, second with) |
 
 A shift that would take you over an hours limit is allowed with an FSAT. If you
-are already over, no further overtime is offered.
+are already over, no further shift is offered.
 
 ## Run it
 
@@ -65,6 +71,8 @@ npm test
 | `server.js` | Serves the page and fetches calendar links |
 | `engine.js` | The rules and the overtime planner |
 | `ics.js` | Turns calendar text into shifts |
+| `shift-list.js` | Shift start times and lengths by category |
+| `sw.js`, `manifest.webmanifest`, `icons/` | Install and offline support |
 | `app.js`, `index.html`, `styles.css` | The page |
 | `vendor/ical.js` | iCal parsing library (ical.js, MPL-2.0) |
 | `test.mjs`, `test-ics.mjs` | Checks for the rules and the calendar reader |

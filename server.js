@@ -21,7 +21,14 @@ const FILES = {
   '/app.js': ['app.js', 'text/javascript'],
   '/engine.js': ['engine.js', 'text/javascript'],
   '/ics.js': ['ics.js', 'text/javascript'],
+  '/shift-list.js': ['shift-list.js', 'text/javascript'],
   '/vendor/ical.js': ['vendor/ical.js', 'text/javascript'],
+  '/sw.js': ['sw.js', 'text/javascript'],
+  '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json'],
+  '/icons/icon-192.png': ['icons/icon-192.png', 'image/png'],
+  '/icons/icon-512.png': ['icons/icon-512.png', 'image/png'],
+  '/icons/icon-maskable-512.png': ['icons/icon-maskable-512.png', 'image/png'],
+  '/icons/apple-touch-icon.png': ['icons/apple-touch-icon.png', 'image/png'],
 };
 
 function isPrivate(ip) {
@@ -88,7 +95,8 @@ const server = http.createServer(async (req, res) => {
     const file = req.method === 'GET' && FILES[pathname];
     if (!file) { res.writeHead(404, { 'Content-Type': 'text/plain' }); res.end('Not found'); return; }
     const body = await readFile(path.join(ROOT, file[0]));
-    res.writeHead(200, { 'Content-Type': `${file[1]}; charset=utf-8`, 'Cache-Control': 'no-cache' });
+    const type = file[1].startsWith('image/') ? file[1] : `${file[1]}; charset=utf-8`;
+    res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-cache' });
     res.end(body);
   } catch (err) {
     const message = err.name === 'TimeoutError' ? 'The calendar took too long to answer.' : err.message || 'Something went wrong.';

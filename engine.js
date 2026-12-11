@@ -16,7 +16,7 @@ export const DEFAULT_RULES = {
   keepBlockBreak: true,
   otMin: 8,            // shortest overtime shift worth suggesting
   otMax: 14,           // longest overtime shift to suggest
-  maxOtPerBreak: 2,    // first without an FSAT, second with one
+  maxOtPerBreak: 0,    // 0 = no cap on overtime shifts in one break
   step: 0.25,          // duration granularity, hours
   // The 28-day limit is rolling by default. Set a Monday (local date, yyyy-mm-dd)
   // to count it per roster cycle instead: fixed 28-day blocks from that date.
@@ -235,9 +235,20 @@ function bestOption(near, date, now, rules) {
   };
 }
 
+// Rate one real shift (fixed start and finish) against the rules.
+export function rateShift(base, c, rules, now) {
+  const hours = (c.end - c.start) / H;
+  if (c.start < now) return { ...c, hours, status: 'bad', reason: 'This start time has passed' };
+  const res = evaluate(base, { ...c, ot: true }, { ...rules, fsat: true });
+  return { ...c, hours, status: res.ok ? (res.fsat ? 'fsat' : 'plain') : 'bad', reason: res.violations[0]?.text || null, peak7: res.peak7 };
+}
+
 // For each day in the horizon: what one more overtime shift could be, given the
-// shifts already fixed. day.plain = without an FSAT, day.fsat = with one.
-export function planDays(shifts, rules, now, days) {
+// shifts already fixed. With `shiftsFor(day)` the choices are that day's real
+// shifts; without it, any start time and any length from otMin to otMax.
+// Each free day gets kind ('can' | 'canf' | 'no'), min/max allowed hours and
+// plainMax, the longest that needs no FSAT.
+export function planDays(shifts, rules, now, days, shiftsFor = null) {
   const sorted = [...shifts].sort((a, b) => a.start - b.start);
   const day0 = dayStartOf(now);
   const out = [];
@@ -246,12 +257,34 @@ export function planDays(shifts, rules, now, days) {
     const t = date.getTime();
     const near = sorted.filter(s => s.end > t - 29 * DAY && s.start < t + 30 * DAY);
     const day = { date: t, shifts: sorted.filter(s => dayStartOf(s.start) === t) };
-    if (!day.shifts.length) {
+    if (!day.shifts.length && shiftsFor) {
+      const opts = (shiftsFor(t) || []).map(c => rateShift(near, c, rules, now));
+      const ok = opts.filter(o => o.status !== 'bad'), plain = ok.filter(o => o.status === 'plain'), withF = ok.filter(o => o.status === 'fsat');
+      const why = {};
+      for (const o of opts) if (o.status === 'bad') why[o.reason] = (why[o.reason] || 0) + 1;
+      // The suggestion for the day: the longest shift inside the limits, else the longest needing an FSAT.
+      const longest = list => [...list].sort((a, b) => b.hours - a.hours || offDay(a.start) - offDay(b.start))[0] || null;
+      Object.assign(day, {
+        best: longest(plain) || longest(withF),
+        options: opts,
+        kind: plain.length ? 'can' : ok.length ? 'canf' : 'no',
+        min: ok.length ? Math.min(...ok.map(o => o.hours)) : 0,
+        max: ok.length ? Math.max(...ok.map(o => o.hours)) : 0,
+        plainMax: plain.length ? Math.max(...plain.map(o => o.hours)) : 0,
+        plainMin: plain.length ? Math.min(...plain.map(o => o.hours)) : 0,
+        fsatMin: withF.length ? Math.min(...withF.map(o => o.hours)) : 0,
+        fsatMax: withF.length ? Math.max(...withF.map(o => o.hours)) : 0,
+        blocker: Object.entries(why).sort((a, b) => b[1] - a[1])[0]?.[0] || null,
+      });
+    } else if (!day.shifts.length) {
       const plain = bestOption(near, date, now, { ...rules, fsat: false });
       const fsat = bestOption(near, date, now, { ...rules, fsat: true });
       day.plain = plain.hours ? plain : null;
       day.fsat = fsat.hours && fsat.needsFsat ? fsat : null;
       day.blocker = fsat.blocker || plain.blocker || null;
+      const max = Math.max(plain.hours || 0, day.fsat ? fsat.hours : 0);
+      Object.assign(day, { kind: plain.hours ? 'can' : day.fsat ? 'canf' : 'no', min: max ? rules.otMin : 0, max, plainMax: plain.hours || 0,
+        plainMin: plain.hours ? rules.otMin : 0, fsatMin: day.fsat ? (plain.hours || rules.otMin) : 0, fsatMax: day.fsat ? fsat.hours : 0 });
     }
     out.push(day);
   }
@@ -309,10 +342,11 @@ const offDay = t => { const d = new Date(t); return Math.abs(d.getHours() + d.ge
 // slots, most hours first, then fewest FSATs, then starts nearest 0700, then the
 // longest unbroken rest left, then the earliest. Returned in booking order:
 // the no-FSAT shift is booked first.
-function planBreak(fixed, br, rules) {
+function planBreak(fixed, br, rules, shiftsFor) {
   const taken = fixed.filter(s => s.ot && s.start >= br.gapStart && s.start < br.gapEnd).length;
-  const slots = rules.maxOtPerBreak - taken;
+  const slots = rules.maxOtPerBreak ? rules.maxOtPerBreak - taken : 2;   // no cap: suggest the next two
   if (slots <= 0) return [];
+  if (shiftsFor) return planBreakFromList(fixed, br, rules, shiftsFor, slots);
   const starts = startsIn(br);
 
   const firsts = [];
@@ -367,14 +401,52 @@ function planBreak(fixed, br, rules) {
   return [...best.picks].sort((a, b) => a.fsat - b.fsat || a.start - b.start);
 }
 
+// The same search when overtime must be one of the day's real shifts.
+function planBreakFromList(fixed, br, rules, shiftsFor, slots) {
+  const cands = [];
+  for (let d = new Date(dayStartOf(br.from)); d.getTime() < br.to; d.setDate(d.getDate() + 1)) {
+    for (const c of shiftsFor(d.getTime()) || []) if (c.start >= br.from && c.start < br.gapEnd) cands.push(c);
+  }
+  const rate = (list, c) => {
+    const r = evaluate(list, { ...c, ot: true }, { ...rules, fsat: true });
+    return r.ok ? { start: c.start, end: c.end, hours: (c.end - c.start) / H, fsat: r.fsat, rest: r.longestRest } : null;
+  };
+  const score = picks => ({
+    picks,
+    hours: picks.reduce((n, p) => n + p.hours, 0),
+    fsats: picks.filter(p => p.fsat).length,
+    off: picks.reduce((n, p) => n + offDay(p.start), 0),
+    rest: Number.isFinite(picks[picks.length - 1].rest) ? picks[picks.length - 1].rest : 1e6,
+    first: Math.min(...picks.map(p => p.start)),
+  });
+  const better = (x, y) => y.hours - x.hours || x.fsats - y.fsats || x.off - y.off || y.rest - x.rest || x.first - y.first;
+
+  const firsts = cands.map(c => rate(fixed, c)).filter(Boolean);
+  if (!firsts.length) return [];
+  let best = firsts.map(f => score([f])).sort(better)[0];
+  if (slots >= 2) {
+    for (const lead of firsts.filter(f => !f.fsat)) {
+      const withLead = insert(fixed, { ...lead, ot: true });
+      for (const c of cands) {
+        if (c.start === lead.start) continue;
+        const second = rate(withLead, c);
+        if (!second) continue;
+        const sc = score([lead, second]);
+        if (better(sc, best) < 0) best = sc;
+      }
+    }
+  }
+  return [...best.picks].sort((a, b) => a.fsat - b.fsat || a.start - b.start);
+}
+
 // Recommended overtime across the horizon. Breaks are planned in date order,
 // each one given the shifts fixed before it and the picks made so far.
-export function planOvertime(shifts, rules, now, until) {
+export function planOvertime(shifts, rules, now, until, shiftsFor = null) {
   let fixed = [...shifts].sort((a, b) => a.start - b.start);
   const out = [];
   findBreaks(fixed, now, until).forEach((br, bi) => {
     const taken = fixed.filter(s => s.ot && s.start >= br.gapStart && s.start < br.gapEnd).length;
-    const picks = planBreak(fixed, br, rules);
+    const picks = planBreak(fixed, br, rules, shiftsFor);
     picks.forEach((p, k) => {
       const s = { ...p, ot: true, suggested: true, order: taken + k + 1, breakIndex: bi, id: `sug-${p.start}` };
       out.push(s);

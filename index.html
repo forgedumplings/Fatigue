@@ -2,151 +2,109 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Overtime planner</title>
+<meta name="theme-color" content="#1d4ed8">
+<meta name="description" content="Which days can take an extra shift, and for how long.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Overtime">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
 <header class="top">
   <div>
     <h1>Overtime planner</h1>
-    <p class="sub">Finds the days you can pick up overtime, and the longest shift that stays inside the fatigue limits.</p>
+    <p class="sub">Which days can take an extra shift, and for how long.</p>
   </div>
   <div class="actions">
     <span id="status" class="status"></span>
-    <button id="refresh" hidden>Refresh</button>
+    <button id="refresh" hidden>Resync calendar</button>
     <button id="change" hidden>Change calendar</button>
   </div>
 </header>
 
 <p id="message" class="message" hidden></p>
 
-<section id="connectPanel" class="panel">
-  <h2>Add your roster calendar</h2>
-  <p>Paste your calendar's private link from Google Calendar or Apple Calendar. You only do this once on this device.</p>
+<section id="connectPanel" class="landing">
+  <div class="hero">
+    <h2>Connect your roster calendar</h2>
+  </div>
+
+  <div class="private" role="note">
+    <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path fill="currentColor" d="M12 1a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-9a2 2 0 0 0-2-2h-1V6a5 5 0 0 0-5-5zm-3 5a3 3 0 0 1 6 0v3H9V6zm3 7a2 2 0 0 1 1 3.7V19h-2v-2.3A2 2 0 0 1 12 13z"/></svg>
+    <div>
+      <strong>Stays on this device.</strong>
+      <span>Your link is kept in this browser only. Nothing is synced or saved anywhere else.</span>
+    </div>
+  </div>
+
+  <h3 class="stephead"><b>1</b> Set up your shifts</h3>
+  <div class="guide tips">
+    <ul>
+      <li><strong>Times:</strong> one timed event per shift, with the real start and finish.</li>
+      <li><strong>Title:</strong> a callsign, branch name, <code>FWA</code>, or <code>THO</code>, <code>BAL</code> or <code>RO</code>.</li>
+      <li><strong>Extra shift:</strong> add <code>OT</code> or <code>SWAP</code>.</li>
+      <li><strong>Shift not worked:</strong> add <code>SDO</code>, <code>SICK</code>, <code>TB</code>, <code>FAMILY</code> or <code>SWAP OUT</code>, or delete it.</li>
+    </ul>
+    <div class="examples" aria-label="Example calendar entries">
+      <div class="ex"><b>0700 – 1700</b><span>AB12</span><em>rostered</em></div>
+      <div class="ex"><b>1900 – 0700</b><span>Branch name</span><em>rostered</em></div>
+      <div class="ex"><b>0900 – 1700</b><span>FWA</span><em>rostered</em></div>
+      <div class="ex"><b>0600 – 1830</b><span>THO</span><em>rostered</em></div>
+      <div class="ex ot"><b>0700 – 1730</b><span>OT AB12</span><em>extra</em></div>
+      <div class="ex ot"><b>0600 – 1800</b><span>SWAP AB12</span><em>extra</em></div>
+      <div class="ex off"><b>0700 – 1700</b><span>AB12 SICK</span><em>not counted</em></div>
+      <div class="ex off"><b>0700 – 1700</b><span>AB12 SWAP OUT</span><em>not counted</em></div>
+    </div>
+  </div>
+
+  <h3 class="stephead"><b>2</b> Copy your calendar link</h3>
+  <div id="guideTabs" class="tabs" role="tablist"></div>
+  <div id="guide" class="guide"></div>
+
+  <h3 class="stephead"><b>3</b> Paste the link</h3>
   <div class="row">
-    <input id="link" type="text" inputmode="url" placeholder="https://calendar.google.com/calendar/ical/…/basic.ics  or  webcal://…" spellcheck="false" autocomplete="off">
+    <input id="link" type="text" inputmode="url" placeholder="Paste your calendar link" spellcheck="false" autocomplete="off">
     <button id="load" class="primary">Load my shifts</button>
   </div>
-  <details class="help" open>
-    <summary>Where do I find the link in Google Calendar?</summary>
-    <ol>
-      <li>On a computer, open <a href="https://calendar.google.com" target="_blank" rel="noopener">calendar.google.com</a>, click the cog at the top right, then <strong>Settings</strong>. The phone app does not show the link.</li>
-      <li>On the left, under <strong>Settings for my calendars</strong>, click the calendar that holds your shifts.</li>
-      <li>Click <strong>Integrate calendar</strong>.</li>
-      <li>Beside <strong>Secret address in iCal format</strong>, click the copy icon, then paste it above.</li>
-    </ol>
-    <div class="mock" role="img" aria-label="Illustration of Google Calendar settings. In the left menu, your roster calendar is selected and Integrate calendar is highlighted. On the right, the copy icon beside Secret address in iCal format is highlighted.">
-      <div class="mock-bar">← &nbsp;Settings</div>
-      <div class="mock-body">
-        <div class="mock-side">
-          <div class="mock-head">Settings for my calendars</div>
-          <div class="mock-cal"><i style="background:#8d6e63"></i>Personal</div>
-          <div class="mock-cal"><i style="background:#7986cb"></i>Family</div>
-          <div class="mock-cal sel"><i style="background:#039be5"></i>My roster <b class="step">2</b></div>
-          <div class="mock-sub">Calendar settings</div>
-          <div class="mock-sub">Shared with</div>
-          <div class="mock-sub">Event notifications</div>
-          <div class="mock-sub hit">Integrate calendar <b class="step">3</b></div>
-          <div class="mock-sub">Delete calendar</div>
-        </div>
-        <div class="mock-main">
-          <div class="mock-title">Integrate calendar</div>
-          <div class="mock-field dim">
-            <small>Public address in iCal format</small>
-            <span>https://calendar.google.com/calendar/ical/…/public/basic.ics</span>
-          </div>
-          <div class="mock-tip no">Not this one</div>
-          <div class="mock-row">
-            <div class="mock-field want">
-              <small>Secret address in iCal format</small>
-              <span>••••••••••</span>
-            </div>
-            <div class="mock-copy" title="Copy">
-              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12V1zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2zm0 16H8V7h11v14z"/></svg>
-              <b class="step">4</b>
-            </div>
-          </div>
-          <div class="mock-tip yes">Copy this one</div>
-          <div class="mock-reset">Reset</div>
-        </div>
-      </div>
-    </div>
-    <p class="hint">Do not use "Get shareable link" or the public address: neither works here.</p>
-  </details>
-  <details class="help">
-    <summary>Where do I find the link in Apple Calendar (iCloud)?</summary>
-    <ol>
-      <li>On an iPhone or iPad, open <strong>Calendar</strong> and tap <strong>Calendars</strong> at the bottom. On a Mac, open Calendar and right-click the calendar in the sidebar.</li>
-      <li>Tap the <strong>(i)</strong> beside the calendar that holds your shifts. On a Mac, choose <strong>Sharing Settings</strong>.</li>
-      <li>Turn on <strong>Public Calendar</strong>.</li>
-      <li>Tap <strong>Share Link</strong>, choose <strong>Copy</strong>, and paste it above. It starts with <code>webcal://</code>.</li>
-    </ol>
-    <p class="hint">It must be an iCloud calendar. "Public" here means anyone who has the link can view that calendar, so keep the link to yourself; turning Public Calendar off cancels it. Outlook has a similar "Publish a calendar" link ending in .ics.</p>
-  </details>
-  <p class="hint">Treat the link like a password: anyone who has it can read that calendar. It is saved only in this browser, and is sent to this app's server just to fetch your shifts. If it ever leaks, Google Calendar has a Reset button beside it.</p>
-  <details class="help">
-    <summary>How do I get a calendar file instead?</summary>
-    <ol>
-      <li><strong>Google Calendar:</strong> on a computer, open the calendar's <strong>Settings and sharing</strong> and click <strong>Export calendar</strong>. Unzip the download to get the <code>.ics</code> file.</li>
-      <li><strong>Apple Calendar on a Mac:</strong> select the calendar, then <strong>File, Export, Export…</strong></li>
-      <li>Choose that file below. It never leaves your device, but you need to export again when your roster changes.</li>
-    </ol>
-  </details>
+  <p class="hint">Keep the link private: anyone who has it can view that calendar.</p>
+
   <p class="or">
-    <label class="filebtn">Or choose a calendar file (.ics)<input id="file" type="file" accept=".ics,text/calendar" hidden></label>
+    <label class="filebtn">Use a calendar file (.ics) instead<input id="file" type="file" accept=".ics,text/calendar" hidden></label>
     <button id="sample" class="link">Try it with a sample roster</button>
   </p>
 </section>
 
-<section id="controls" class="panel controls" hidden>
-  <label>Look ahead
-    <select id="weeks">
-      <option value="2">2 weeks</option>
-      <option value="4">4 weeks</option>
-      <option value="6">6 weeks</option>
-      <option value="8">8 weeks</option>
-    </select>
-  </label>
-  <details id="settings">
-    <summary>Limits</summary>
-    <div class="grid">
-      <label>Hours in 7 days <input data-rule="max7" type="number" step="0.25" min="1"></label>
-      <label>Hours in 28 days <input data-rule="max28" type="number" step="0.25" min="1"></label>
-      <label>Break between shifts (h) <input data-rule="minBreak" type="number" step="0.25" min="0"></label>
-      <label>Shortest overtime shift (h) <input data-rule="otMin" type="number" step="0.25" min="1"></label>
-      <label>Longest overtime shift (h) <input data-rule="otMax" type="number" step="0.25" min="1"></label>
-      <label>Overtime shifts per break <input data-rule="maxOtPerBreak" type="number" step="1" min="1"></label>
-      <label>Count 28 days per roster cycle from (a Monday; blank = rolling) <input data-rule="cycleStart" type="date"></label>
-      <label class="check"><input data-rule="keepBlockBreak" type="checkbox"> Keep a 48 h break in each break</label>
-      <button id="resetRules">Reset to defaults</button>
-    </div>
-  </details>
-</section>
 
 <main id="results" hidden>
+  <div id="now" class="now" aria-label="Right now"></div>
   <div class="summary">
     <div id="summaryText" class="summary-text"></div>
     <div class="legend">
       <span><i class="key shift"></i> Rostered</span>
       <span><i class="key mine"></i> Your overtime</span>
-      <span><i class="key sug"></i> Overtime possible, no FSAT</span>
-      <span><i class="key sugf"></i> FSAT shift only</span>
+      <span><i class="key sug"></i> Possible, no FSAT</span>
+      <span><i class="key sugf"></i> Possible with FSAT</span>
       <span><i class="key no"></i> No overtime</span>
     </div>
   </div>
-  <div class="layout">
-    <section aria-label="Calendar">
-      <div class="dow"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
-      <div id="grid" class="cal"></div>
-      <p class="hint">Click a day to add a shift and see what it does; click it again to take it off. The number in each corner is your hours in the 7 days to the end of that day; hover over a day to see which days it covers.</p>
-    </section>
-    <aside id="panel" class="panel side" aria-live="polite"></aside>
-  </div>
+  <section aria-label="Calendar">
+    <div class="dow"><span></span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
+    <div id="grid" class="cal"></div>
+    <p class="hint">Click a day to choose a shift. Click a suggestion to take it, or a shift you added to remove it.</p>
+  </section>
+  <dialog id="pop" aria-label="Shifts for the day">
+    <button id="popClose" class="popx" aria-label="Close">×</button>
+    <div id="panel" class="side"></div>
+  </dialog>
 </main>
 
 <footer>
-  <p>A planning guide only. Your rostering system decides what is allocated and may count hours differently. A fatigue self-assessment (FSAT) is still required whenever your workplace rules say so, and you remain responsible for your own fitness for work.</p>
+  <p>Planning guide only. Your rostering system decides what is allocated.</p>
 </footer>
 
 <script type="module" src="app.js"></script>

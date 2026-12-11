@@ -5,7 +5,7 @@ import { DEFAULT_RULES, H, evaluate, maxDuration, planDays, planOvertime, findBr
 const at = (y, mo, d, h = 0, mi = 0) => new Date(y, mo - 1, d, h, mi).getTime();
 const now = at(2026, 12, 11, 8, 0);
 const roster = sampleRoster(now).sort((a, b) => a.start - b.start);
-const R = { ...DEFAULT_RULES, otMin: 10, otMax: 13 };   // the checks below were written for 10 to 13 h shifts
+const R = { ...DEFAULT_RULES, otMin: 10, otMax: 13, maxOtPerBreak: 2 };   // the checks below were written for 10 to 13 h shifts
 const F = { ...R, fsat: true };
 const ot = (start, end) => ({ start, end, ot: true });
 const add = (list, ...s) => [...list, ...s].sort((a, b) => a.start - b.start);
@@ -97,6 +97,28 @@ assert.deepEqual(rest.map(p => [p.fsat, p.hours]), [[true, 13]]);
 // Rolling series agrees with the exact peak.
 const series = rollingSeries(one, at(2026, 12, 5), at(2026, 12, 22));
 assert.equal(Math.max(...series.map(p => p.hours)), 60);
+
+// Real shift lists: overtime must be one of the day's listed shifts.
+{
+  const { rateShift } = await import('./engine.js');
+  const N = { ...DEFAULT_RULES };                                  // no cap on shifts per break
+  const list = d => [[6, 0, 12.5], [19, 45, 10.75]].map(([h, m, len]) => {
+    const t = new Date(d); t.setHours(h, m, 0, 0);
+    return { start: t.getTime(), end: t.getTime() + len * H, label: `${h}` };
+  });
+  const dd = planDays(roster, N, now, 14, list);
+  const by = Object.fromEntries(dd.map(d => [new Date(d.date).getDate(), d]));
+  assert.deepEqual(by[13].options.map(o => o.status), ['fsat', 'plain']);   // 12.5 h day needs an FSAT, 10.75 h night does not
+  assert.deepEqual([by[13].kind, by[13].min, by[13].max, by[13].plainMax], ['can', 10.75, 12.5, 10.75]);
+  assert.equal(by[11].options[0].status, 'bad');                            // 0600 on the 11th has passed
+  assert.equal(rateShift(roster, list(at(2026, 12, 15))[1], N, now).reason, 'Overlaps another shift');   // night runs into the 0600 start
+  const picks = planOvertime(roster, N, now, now + 14 * 24 * H, list);
+  assert.ok(picks.length >= 2);
+  for (const p of picks) assert.ok([12.5, 10.75].includes(p.hours));
+  // With no cap, a third shift is refused only by the hours rule.
+  const third2 = evaluate(both, ot(at(2026, 12, 14, 20), at(2026, 12, 15, 6)), { ...N, fsat: true }).violations.map(v => v.rule);
+  assert.ok(!third2.includes('otCount') && third2.includes('alreadyOver'));
+}
 
 // 28-day limit counted per roster cycle (Mondays, 28 days apart).
 {

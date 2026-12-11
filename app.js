@@ -1,8 +1,9 @@
 import {
-  DEFAULT_RULES, H, evaluate, maxDuration, planDays, planOvertime, findBreaks,
-  rollingSeries, hoursInWindow, windowPeak, sampleRoster, cycleOf,
+  DEFAULT_RULES, H, isNight, evaluate, maxDuration, planDays, planOvertime, findBreaks,
+  hoursInWindow, sampleRoster, cycleOf, rateShift,
 } from './engine.js';
 import { parseShifts } from './ics.js';
+import { SHIFT_GROUPS } from './shift-list.js';
 import ICAL from './vendor/ical.js';
 
 const DAY = 24 * H;
@@ -23,8 +24,11 @@ const state = {
   shifts: [],
   planned: store.get('planned', []),     // overtime the user has confirmed
   ignored: store.get('ignored', []),
-  rules: { ...DEFAULT_RULES, ...store.get('rules', {}) },
-  weeks: store.get('weeks', 6),
+  otMarks: store.get('otMarks', {}),         // per-event override: true = overtime, false = rostered
+  rules: DEFAULT_RULES,                      // fixed: not editable in the app
+  catalogue: SHIFT_GROUPS.length ? { groups: SHIFT_GROUPS } : null,   // shifts by category and weekday
+  group: store.get('group', null),
+  weeks: 8,                                  // always the next 8 weeks
   selected: null,               // start-of-day timestamp of the selected cell
 };
 let model = null;               // { now, until, fixed, mine, plan, days }
@@ -38,7 +42,7 @@ function el(tag, props = {}, ...children) {
     else if (k.startsWith('on')) node.addEventListener(k.slice(2), v);
     else if (v !== false && v != null) node.setAttribute(k, v);
   }
-  for (const c of children.flat()) if (c != null && c !== false) node.append(c);
+  for (const c of children.flat(Infinity)) if (c != null && c !== false) node.append(c);
   return node;
 }
 function svg(tag, attrs = {}, text) {
@@ -54,6 +58,10 @@ const fmtH = h => {
 };
 // Compact hours for tight spots: 11.75 -> "11h45", 12 -> "12 h".
 const fmtShortH = h => { const m = Math.round(h * 60); return m % 60 ? `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}` : `${m / 60} h`; };
+// Hours and minutes with a colon, so 12 h 30 m cannot be read as 12.3 hours: 12.5 -> "12:30", 12 -> "12".
+const fmtDot = h => { const m = Math.round(h * 60); return m % 60 ? `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}` : `${m / 60}`; };
+const fmtHM = h => { const m = Math.round(h * 60); return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`; };
+const hhmm = t => { const d = new Date(t); return String(d.getHours()).padStart(2, '0') + String(d.getMinutes()).padStart(2, '0'); };
 const fmtTime = t => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
 const fmtDay = t => new Date(t).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
 const fmtShort = t => new Date(t).toLocaleDateString([], { day: 'numeric', month: 'short' });
@@ -70,6 +78,86 @@ function showMessage(text, isError = false) {
   m.hidden = !text;
   m.textContent = text || '';
   m.classList.toggle('error', isError);
+}
+
+// ---------- landing page: how to find the link ----------
+
+// Each step has a line of instructions (**bold** marks what to click) and a small
+// drawing of the screen: `shot` is a list of parts, and `hit` marks the one to click.
+const GUIDES = [
+  { id: 'google', name: 'Google Calendar', where: 'On a computer, at calendar.google.com', steps: [
+    { text: 'Click the **cog** at the top right, then **Settings**.',
+      shot: [{ bar: 'Calendar', icon: 'cog', hit: true }, { menu: ['Settings', 'Bin', 'Density and colour'], hit: 0 }] },
+    { text: 'On the left, under **Settings for my calendars**, click the calendar that holds your shifts.',
+      shot: [{ head: 'Settings for my calendars' }, { row: 'Personal', dot: '#8d6e63' }, { row: 'Family', dot: '#7986cb' }, { row: 'My roster', dot: '#039be5', hit: true }] },
+    { text: 'In the list that opens beneath it, click **Integrate calendar**.',
+      shot: [{ row: 'Calendar settings', sub: true }, { row: 'Shared with', sub: true }, { row: 'Integrate calendar', sub: true, hit: true }, { row: 'Delete calendar', sub: true }] },
+    { text: 'Beside **Secret address in iCal format**, click the copy icon.',
+      shot: [{ field: 'Public address in iCal format', value: 'https://calendar.google.com/…', no: 'Not this one' }, { field: 'Secret address in iCal format', value: '••••••••••', icon: 'copy', hit: true, yes: 'Copy this one' }] },
+  ] },
+  { id: 'apple', name: 'Apple Calendar', where: 'On an iPhone or iPad, with an iCloud calendar', steps: [
+    { text: 'Open the **Calendar** app and tap **Calendars** at the bottom.',
+      shot: [{ bar: 'December' }, { space: true }, { tabs: ['Today', 'Calendars', 'Inbox'], hit: 1 }] },
+    { text: 'Tap the **ⓘ** beside the calendar that holds your shifts.',
+      shot: [{ head: 'iCloud' }, { row: 'Home', dot: '#ff9500', tail: 'ⓘ' }, { row: 'My roster', dot: '#007aff', tail: 'ⓘ', hit: true }] },
+    { text: 'Turn on **Public Calendar**.',
+      shot: [{ head: 'Edit calendar' }, { row: 'My roster' }, { toggle: 'Public Calendar', hit: true }] },
+    { text: 'Tap **Share Link**, then **Copy**. The link starts with webcal://',
+      shot: [{ toggle: 'Public Calendar' }, { row: 'Share Link…', hit: true, yes: 'Then tap Copy' }] },
+  ] },
+  { id: 'outlook', name: 'Outlook', where: 'On a computer, at outlook.com or Outlook on the web', steps: [
+    { text: 'Click the **cog** at the top right, then **Calendar**.',
+      shot: [{ bar: 'Outlook', icon: 'cog', hit: true }, { menu: ['Mail', 'Calendar', 'People'], hit: 1 }] },
+    { text: 'Click **Shared calendars**.',
+      shot: [{ head: 'Calendar' }, { row: 'View', sub: true }, { row: 'Events and invitations', sub: true }, { row: 'Shared calendars', sub: true, hit: true }] },
+    { text: 'Under **Publish a calendar**, choose your shift calendar and **Can view all details**, then click **Publish**.',
+      shot: [{ head: 'Publish a calendar' }, { field: 'Calendar', value: 'My roster ▾' }, { field: 'Permissions', value: 'Can view all details ▾' }, { button: 'Publish', hit: true }] },
+    { text: 'Copy the **ICS** link, not the HTML one.',
+      shot: [{ field: 'HTML', value: 'https://outlook.live.com/…/calendar.html', no: 'Not this one' }, { field: 'ICS', value: 'https://outlook.live.com/…/calendar.ics', icon: 'copy', hit: true, yes: 'Copy this one' }] },
+  ] },
+];
+
+const ICONS = {
+  cog: 'M19.4 13a7.6 7.6 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-1.7-1L15 3.5h-4l-.4 2.5a7.6 7.6 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.6a7.6 7.6 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 1.7 1l.4 2.5h4l.4-2.5a7.6 7.6 0 0 0 1.7-1l2.4 1 2-3.4zM13 15a3 3 0 1 1 0-6 3 3 0 0 1 0 6z',
+  copy: 'M16 1H4a2 2 0 0 0-2 2v14h2V3h12V1zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2zm0 16H8V7h11v14z',
+};
+function icon(name, hit) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('width', 16); svg.setAttribute('height', 16); svg.setAttribute('aria-hidden', 'true');
+  const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  p.setAttribute('fill', 'currentColor'); p.setAttribute('d', ICONS[name]);
+  svg.append(p);
+  return el('span', { class: `ico${hit ? ' hit' : ''}` }, svg);
+}
+// "**bold** text" -> text nodes and <strong> elements.
+const rich = text => text.split('**').map((part, i) => (i % 2 ? el('strong', {}, part) : part));
+
+function shotPart(p) {
+  const tip = p.yes ? el('em', { class: 'yes' }, p.yes) : p.no ? el('em', { class: 'no' }, p.no) : null;
+  if (p.bar) return el('div', { class: 's-bar' }, p.bar, p.icon && icon(p.icon, p.hit));
+  if (p.head) return el('div', { class: 's-head' }, p.head);
+  if (p.space) return el('div', { class: 's-space' });
+  if (p.menu) return el('div', { class: 's-menu' }, p.menu.map((m, i) => el('div', { class: i === p.hit ? 'hit' : '' }, m)));
+  if (p.tabs) return el('div', { class: 's-tabs' }, p.tabs.map((m, i) => el('div', { class: i === p.hit ? 'hit' : '' }, m)));
+  if (p.toggle) return el('div', { class: `s-row${p.hit ? ' hit' : ''}` }, p.toggle, el('span', { class: 's-toggle' }));
+  if (p.button) return el('div', { class: 's-btn hit' }, p.button);
+  if (p.field) return el('div', { class: 's-fieldwrap' },
+    el('div', { class: `s-field${p.no ? ' dim' : ''}${p.hit ? ' want' : ''}` }, el('small', {}, p.field), el('span', {}, p.value), p.icon && icon(p.icon, p.hit)), tip);
+  return el('div', { class: 's-rowwrap' },
+    el('div', { class: `s-row${p.sub ? ' sub' : ''}${p.hit ? ' hit' : ''}` }, p.dot && el('i', { style: `background:${p.dot}` }), p.row, p.tail && el('span', { class: 's-tail' }, p.tail)), tip);
+}
+
+function renderGuide() {
+  const current = GUIDES.find(g => g.id === store.get('guide', 'google')) || GUIDES[0];
+  fill($('guideTabs'), GUIDES.map(g => el('button', {
+    role: 'tab', 'aria-selected': g === current, class: g === current ? 'on' : '',
+    onclick: () => { store.set('guide', g.id); renderGuide(); },
+  }, g.name)));
+  fill($('guide'),
+    el('p', { class: 'where' }, current.where),
+    el('ol', { class: 'steps' }, current.steps.map((st, i) => el('li', {},
+      el('div', { class: 'shot', 'aria-hidden': 'true' }, st.shot.map(shotPart)),
+      el('p', {}, el('b', { class: 'num' }, String(i + 1)), el('span', {}, rich(st.text)))))));
 }
 
 // ---------- loading shifts ----------
@@ -157,11 +245,17 @@ function changeCalendar() {
 const DEFAULT_HOURS = 12.5;
 const bySt = (a, b) => a.start - b.start;
 
-// Calendar shifts. Events with "OT" in the title count as overtime already taken.
+// How a calendar title is read:
+//  - SDO, SICK, TB, FAMILY or SWAP OUT: a shift you are not working, left out of your hours
+//  - OT or SWAP: an additional shift, counted as overtime
+//  - anything else: a normal rostered shift
+const DROPPED = /\b(SDO|SICK|TB|FAMILY|SWAP\s*OUT)\b/i;
+const EXTRA = /\b(OT|SWAP)\b/i;
+
 function rosteredShifts() {
   return state.shifts
-    .filter(s => !state.ignored.includes(s.id))
-    .map(s => ({ ...s, ot: /\bot\b/i.test(s.title) }))
+    .filter(s => !state.ignored.includes(s.id) && !DROPPED.test(s.title))
+    .map(s => ({ ...s, ot: state.otMarks[s.id] ?? EXTRA.test(s.title) }))
     .sort(bySt);
 }
 
@@ -193,6 +287,113 @@ function dayMaxPlain(base, day) {
   return best;
 }
 
+// ---------- real shift lists ----------
+
+// "0630/10.5" on a given day -> { start, end }.
+function shiftOn(day, entry) {
+  const [time, hours] = entry.split('/');
+  const t = new Date(day); t.setHours(Number(time.slice(0, 2)), Number(time.slice(2)), 0, 0);
+  return { start: t.getTime(), end: t.getTime() + Number(hours) * H };
+}
+
+const groupShifts = (g, day) => (g.days[(new Date(day).getDay() + 6) % 7] || []).map(x => shiftOn(day, x));
+const groupName = g => `${g.site}${g.role ? ` ${g.role}` : ''}`;
+
+// Which category the rostered shifts around a day look like: the one whose listed
+// start times and lengths match most of the rostered shifts within two weeks either
+// side. Null unless at least three shifts, and half of them, match.
+const homeCache = new Map();
+let homeRoster = [];             // the rostered shifts the matching is based on
+function homeGroup(day) {
+  if (!state.catalogue) return null;
+  if (homeCache.has(day)) return homeCache.get(day);
+  const key = s => { const d = new Date(s.start); return `${d.getHours() * 60 + d.getMinutes()}/${(s.end - s.start) / H}`; };
+  const nearby = homeRoster.filter(s => !s.ot && Math.abs(s.start - day) <= 14 * DAY);
+  const mine = nearby.map(key);
+  // A site named in most of the titles (THO, BAL, RO) narrows the choice to that site.
+  const sites = [...new Set(state.catalogue.groups.map(g => g.site))];
+  const named = sites.find(site => nearby.filter(s => new RegExp(String.raw`\b${site}\b`, 'i').test(s.title)).length * 2 > nearby.length);
+  let best = null, bestHits = 0;
+  for (const g of state.catalogue.groups) {
+    if (named && g.site !== named) continue;
+    const listed = new Set(g.days.flat().map(x => { const [t, h] = x.split('/'); return `${Number(t.slice(0, 2)) * 60 + Number(t.slice(2))}/${Number(h)}`; }));
+    const hits = mine.filter(k => listed.has(k)).length;
+    if (hits > bestHits) { best = g; bestHits = hits; }
+  }
+  const home = bestHits >= 3 && bestHits * 2 >= mine.length ? best : null;
+  homeCache.set(day, home);
+  return home;
+}
+
+// The shifts a day is judged on: those of the category your roster matches, or
+// every category when it matches none.
+const dayShifts = day => { const home = homeGroup(day); return home ? groupShifts(home, day).sort(bySt) : allShiftsFor(day); };
+
+// Two suggestions for a day, from those shifts only: one that is not a night shift
+// and one that is. Each is the longest that stays inside the limits, else the
+// longest that needs an FSAT.
+function suggest(day) {
+  const ok = (day.options || []).filter(o => o.status !== 'bad');
+  if (!ok.length) return null;
+  const longest = list => [...list].sort((a, b) => b.hours - a.hours || a.start - b.start)[0] || null;
+  const best = list => longest(list.filter(o => o.status === 'plain')) || longest(list.filter(o => o.status === 'fsat'));
+  const picks = [best(ok.filter(o => !isNight(o))), best(ok.filter(o => isNight(o)))].filter(Boolean);
+  const from = homeGroup(day.date) || state.catalogue.groups.find(g => groupShifts(g, day.date).some(c => c.start === picks[0].start && c.end === picks[0].end));
+  return { picks, group: from ? groupName(from) : '' };
+}
+
+// The category shown in the side panel: the one you chose, else the one your roster matches.
+const currentGroup = () => state.catalogue?.groups.find(g => g.id === state.group)
+  || (state.selected != null && homeGroup(state.selected)) || state.catalogue?.groups[0] || null;
+
+// The real shifts on a given day for the chosen group, in start-time order; null without a list.
+function shiftsFor(day) {
+  const g = currentGroup();
+  if (!g) return null;
+  const dow = (new Date(day).getDay() + 6) % 7;             // Monday = 0
+  return (g.days[dow] || []).map(x => shiftOn(day, x)).sort(bySt);
+}
+
+// Every real shift on a day across all sites and roles, for the calendar's summary of what is possible.
+function allShiftsFor(day) {
+  if (!state.catalogue) return null;
+  const dow = (new Date(day).getDay() + 6) % 7;
+  const seen = new Map();
+  for (const g of state.catalogue.groups) {
+    for (const x of g.days[dow] || []) {
+      const c = shiftOn(day, x);
+      seen.set(`${c.start}-${c.end}`, c);
+    }
+  }
+  return [...seen.values()].sort(bySt);
+}
+
+function groupPicker() {
+  const cat = state.catalogue, cur = currentGroup();
+  if (!cat || !cur) return null;
+  const pick = id => { state.group = id; store.set('group', id); render(); };
+  const order = ['RO', 'THO', 'BAL'];
+  const sites = [...new Set(cat.groups.map(g => g.site))].sort((x, y) => order.indexOf(x) - order.indexOf(y));
+  const roles = cat.groups.filter(g => g.site === cur.site && g.role);
+  return el('div', { class: 'picker' },
+    el('div', { class: 'quick' }, sites.map(site => el('button', { class: `small${site === cur.site ? ' on' : ''}`,
+      onclick: () => pick((cat.groups.find(g => g.site === site && g.role === cur.role) || cat.groups.find(g => g.site === site)).id) }, site))),
+    roles.length > 1 && el('div', { class: 'quick' }, roles.map(g => el('button', { class: `small${g.id === cur.id ? ' on' : ''}`, onclick: () => pick(g.id) }, g.role))));
+}
+
+// The day's real shifts as buttons, each marked with what it would need.
+function shiftButtons(day, base, ownStart) {
+  const opts = (shiftsFor(day) || []).map(c => rateShift(base, c, state.rules, Date.now()));
+  if (!opts.length) return el('p', { class: 'hint' }, 'No shifts listed for this day.');
+  return el('div', { class: 'shiftlist' }, opts.map(o => {
+    const tag = o.status === 'plain' ? 'no FSAT' : o.status === 'fsat' ? 'FSAT' : o.reason;
+    const b = el('button', { class: `opt ${o.status}${o.start === ownStart ? ' on' : ''}`, onclick: () => setShift(day, o.start, o.end) },
+      el('b', {}, `${fmtTime(o.start)}–${fmtTime(o.end)}`), el('span', {}, `${fmtShortH(o.hours)} · ${tag}`));
+    b.disabled = o.status === 'bad';
+    return b;
+  }));
+}
+
 // Your overtime is checked in the order you added it (booking order): each one
 // against the roster plus the ones before it. One that breaks a rule is shown
 // but not counted.
@@ -209,9 +410,23 @@ function compute() {
     mine.push(entry);
     if (res.ok) fixed = [...fixed, entry].sort(bySt);
   }
-  const plan = planOvertime(fixed, r, now, until);
-  const days = new Map(planDays(fixed, r, now, state.weeks * 7).map(d => [d.date, d]));
+  homeCache.clear();
+  previewCache.clear();
+  homeRoster = fixed.filter(x => !x.mine);
+  const plan = planOvertime(fixed, r, now, until, state.catalogue ? dayShifts : null);
+  const days = new Map(planDays(fixed, r, now, state.weeks * 7, state.catalogue ? dayShifts : null).map(d => [d.date, d]));
   model = { now, until, fixed, mine, plan, days };
+  if (state.catalogue) {
+    // The two hours lines on a tile come from the rules alone (any start, any length);
+    // the suggestions beneath them come from the listed shifts.
+    const general = new Map(planDays(fixed, r, now, state.weeks * 7, null).map(d => [d.date, d]));
+    for (const d of days.values()) {
+      if (!d.options) continue;
+      d.best = suggest(d);
+      const g = general.get(d.date);
+      if (g && g.kind) Object.assign(d, { kind: g.kind, min: g.min, max: g.max, plainMax: g.plainMax, plainMin: g.plainMin, fsatMin: g.fsatMin, fsatMax: g.fsatMax, blocker: g.blocker });
+    }
+  }
 }
 
 const savePlanned = () => store.set('planned', state.planned);
@@ -221,6 +436,18 @@ function addTrial(day) {
   const hours = clampHours(DEFAULT_HOURS);
   const start = pickStart(model.fixed, day, hours);
   state.planned.push({ id: `mine-${day}`, start, end: start + hours * H });
+  savePlanned();
+  render();
+}
+// Put one of the day's real shifts on that day, replacing any trial already there.
+function setShift(day, start, end) {
+  const own = state.planned.find(p => dayStartOf(p.start) === day);
+  const g = currentGroup();
+  const label = g && groupShifts(g, day).some(c => c.start === start && c.end === end) ? groupName(g) : '';
+  if (own) Object.assign(own, { start, end, startFixed: true, label });
+  else state.planned.push({ id: `mine-${day}`, start, end, startFixed: true, label });
+  state.selected = null;
+  closePop();
   savePlanned();
   render();
 }
@@ -242,8 +469,18 @@ function setStart(id, start) {
   render();
 }
 function removeMine(id) {
+  state.selected = null;
+  closePop();
   state.planned = state.planned.filter(p => p.id !== id);
   savePlanned();
+  render();
+}
+// A calendar shift counts as overtime when its title has the tag "OT"; this flips it by hand.
+function toggleOt(shift) {
+  state.selected = null;
+  closePop();
+  state.otMarks = { ...state.otMarks, [shift.id]: !shift.ot };
+  store.set('otMarks', state.otMarks);
   render();
 }
 function toggleIgnored(id) {
@@ -266,13 +503,41 @@ function renderSummary() {
   fill($('summaryText'),
     ahead.length
       ? el('span', {}, 'Your overtime: ', el('strong', {}, `${ahead.length} shift${ahead.length > 1 ? 's' : ''}, ${fmtH(sum(ahead, lenOf))}`), '. ')
-      : el('span', {}, 'Click a day to add an overtime shift and see what it does to the days around it. '),
-    plan.length ? `${plan.length} more could fit in the next ${state.weeks} weeks. ` : 'Nothing more fits. ',
+      : null,
+
     cyc && el('span', {}, `This roster cycle (${fmtShort(cyc.start)} to ${fmtShort(cyc.end - 1)}): `,
       el('strong', {}, `${one(hoursInWindow(model.fixed, cyc.start, cyc.end))} of ${state.rules.max28} h`), '. '),
     state.planned.length ? el('button', { class: 'link', onclick: () => { state.planned = []; savePlanned(); render(); } }, 'Clear my overtime') : null,
     ignored ? ` ${ignored} event${ignored > 1 ? 's' : ''} ignored. ` : null,
     ignored ? el('button', { class: 'link', onclick: () => { state.ignored = []; store.set('ignored', []); render(); } }, 'Count them again') : null);
+}
+
+// What matters over the next day: hours so far against the limits, the next
+// rostered shift, and whether an extra shift fits today or tomorrow.
+function renderNow() {
+  const { now, fixed, days } = model;
+  const r = state.rules;
+  const h7 = hoursInWindow(fixed, now - 7 * DAY, now), h28 = hoursInWindow(fixed, now - 28 * DAY, now);
+  const meter = (label, value, max) => el('div', { class: `meter${value > max + 1e-6 ? ' over' : ''}` },
+    el('small', {}, label), el('b', {}, `${fmtDot(Math.round(value * 4) / 4)}`), el('span', {}, ` / ${max} hr`),
+    el('i', {}, el('u', { style: `width:${Math.min(100, value / max * 100)}%` })));
+  const current = fixed.find(s => s.start <= now && s.end > now);
+  const next = fixed.find(s => s.start > now);
+  const when = t => (dayStartOf(t) === dayStartOf(now) ? 'today' : dayStartOf(t) === addDays(dayStartOf(now), 1) ? 'tomorrow' : fmtDay(t));
+  const shiftLine = current
+    ? `On shift until ${hhmm(current.end)}`
+    : next ? `Next shift ${when(next.start)} ${hhmm(next.start)}–${hhmm(next.end)}` : 'No shifts ahead';
+  const extra = t => {
+    const d = days.get(t);
+    const name = t === dayStartOf(now) ? 'Today' : 'Tomorrow';
+    if (!d || d.shifts.length) return null;
+    if (!d.kind || d.kind === 'no') return `${name}: no extra shift`;
+    const p = d.best?.picks[0];
+    return `${name}: extra shift fits${p ? `, ${hhmm(p.start)}–${hhmm(p.end)} ${fmtDot(p.hours)}hr${p.status === 'fsat' ? ' FSAT' : ''}` : ''}`;
+  };
+  fill($('now'),
+    el('div', { class: 'meters' }, meter('Last 7 days', h7, r.max7), meter('Last 28 days', h28, r.max28)),
+    el('div', { class: 'nowlines' }, el('div', {}, shiftLine), extra(dayStartOf(now)) && el('div', {}, extra(dayStartOf(now))), extra(addDays(dayStartOf(now), 1)) && el('div', {}, extra(addDays(dayStartOf(now), 1)))));
 }
 
 function renderGrid() {
@@ -286,45 +551,84 @@ function renderGrid() {
   const cells = [];
 
   for (let t = first, n = 0; t <= last; t = addDays(t, 1), n++) {
+    if (n % 7 === 0) {
+      // Left gutter: the month name on the first row and on the row where a new month starts.
+      let name = n === 0 ? new Date(t).toLocaleDateString([], { month: 'short' }) : '';
+      for (let k = 0; k < 7; k++) { const d = new Date(addDays(t, k)); if (d.getDate() === 1) name = d.toLocaleDateString([], { month: 'short' }); }
+      cells.push(el('div', { class: 'month' }, name));
+    }
     const shifts = onDay(fixed, t);
     const bad = onDay(mine.filter(m => m.status === 'bad'), t);
-    const pick = onDay(plan, t)[0];
     const day = days.get(t);
     const end = addDays(t, 1);
     const roll = hoursInWindow(fixed, end - 7 * DAY, end);
     const date = new Date(t);
-    const label = n === 0 || date.getDate() === 1 ? fmtShort(t) : String(date.getDate());
+    const label = String(date.getDate());
     const cyc = cycleOf(t, r);
     const cycleStart = cyc && cyc.start === t;
 
     const chips = [];
     for (const s of shifts) {
-      if (s.mine) chips.push(el('div', { class: 'chip mine' }, el('b', {}, `OT ${fmtH(lenOf(s))}`), el('span', {}, s.status === 'fsat' ? 'FSAT shift' : `No FSAT`)));
+      if (s.mine) chips.push(el('div', { class: 'chip mine' },
+        el('b', {}, `OT ${hhmm(s.start)}–${hhmm(s.end)}`),
+        el('span', {}, `${fmtDot(lenOf(s))}hr · ${s.status === 'fsat' ? 'FSAT' : 'no FSAT'}`),
+        s.label && el('span', {}, s.label)));
       else if (s.ot) chips.push(el('div', { class: 'chip mine' }, el('b', {}, `OT ${fmtH(lenOf(s))}`), el('span', {}, s.title)));
       else chips.push(el('div', { class: 'chip shift' }, el('b', {}, `${fmtTime(s.start)}–${fmtTime(s.end)}`), el('span', {}, s.title)));
     }
-    for (const s of bad) chips.push(el('div', { class: 'chip bad' }, el('b', {}, `OT ${fmtH(lenOf(s))}`), el('span', {}, 'Not allowed')));
+    for (const s of bad) chips.push(el('div', { class: 'chip bad' }, el('b', {}, `OT ${hhmm(s.start)}–${hhmm(s.end)}`), el('span', {}, `${fmtDot(lenOf(s))}hr · not allowed`)));
 
     let kind = '', free = null;
-    if (!shifts.length && !bad.length && day && t >= today) {
-      // Title: the shift lengths possible that day. Subtitle: what keeps it inside the limit.
-      const top = Math.max(day.plain?.hours || 0, day.fsat?.hours || 0);
-      const range = top > r.otMin ? `${Number.isInteger(r.otMin) ? r.otMin : fmtH(r.otMin)}–${fmtH(top)} shift` : `${fmtH(top)} shift`;
-      if (day.plain) {
-        kind = 'can';
-        const sub = day.plain.hours >= top ? 'no FSAT needed' : `≤ ${fmtShortH(day.plain.hours)} stays within ${r.max7} h`;
-        free = el('div', { class: 'free' }, el('b', {}, range), el('span', {}, sub));
-      } else if (day.fsat) { kind = 'canf'; free = el('div', { class: 'free' }, el('b', {}, range), el('span', {}, 'FSAT needed')); }
-      else { kind = 'no'; free = el('div', { class: 'free', title: day.blocker || '' }, el('b', {}, 'No OT')); }
+    const best = !shifts.length && !bad.length && t >= today ? day?.best : null;
+    // The 1st and 2nd picks of the plan sit against the matching suggestion line.
+    const lines = best ? best.picks.map(p => ({ ...p })) : [];
+    const pick = best ? onDay(plan, t)[0] : null;
+    if (pick) {
+      let k = lines.findIndex(l => l.start === pick.start && l.end === pick.end);
+      if (k < 0) k = lines.findIndex(l => isNight(l) === isNight(pick));
+      const line = { ...pick, order: pick.order };
+      if (k < 0) lines.push(line); else lines[k] = line;
     }
+    if (!shifts.length && !bad.length && day && t >= today) {
+      kind = day.kind;
+      // Two lines: the hours that stay under the limit, then the longer hours that need an FSAT.
+      if (kind === 'no') {
+        free = el('div', { class: 'free', title: day.blocker || '' }, el('b', {}, 'No OT'));
+      } else {
+        const lo = Number.isInteger(day.min) ? String(day.min) : fmtDot(day.min);
+        free = el('div', { class: 'free' }, el('i', {}, 'OT possible'),
+          day.plainMax > 0 && el('b', {}, `${day.plainMax > day.min ? `${lo}–` : ''}${fmtDot(day.plainMax)}hr <${r.max7}`),
+          day.fsatMax > day.plainMax && el('b', { class: 'f' }, day.plainMax > 0
+            ? `>${fmtDot(day.plainMax)}–${fmtHM(day.fsatMax)} FSAT`
+            : `${lo}–${fmtHM(day.fsatMax)} FSAT`));
+      }
+    }
+    // The whole tile takes the colour of what is on it.
+    if (shifts.some(x => !x.ot)) kind = 'work';
+    else if (shifts.length) kind = 'ot';
+    else if (bad.length) kind = 'no';
     const cls = ['cell', kind, t < today && 'past', t === today && 'today', t === state.selected && 'sel', cycleStart && 'cycle'].filter(Boolean).join(' ');
     cells.push(el('button', { class: cls, type: 'button', 'aria-label': fmtDay(t), 'data-i': n, 'data-roll': roll, 'data-t': t, onclick: () => select(t) },
       el('div', { class: 'top' },
+        el('span', { class: 'wd' }, date.toLocaleDateString([], { weekday: 'short' })),
         el('span', { class: 'num' }, label),
         roll > 0 && el('span', { class: `roll${roll > r.max7 + 1e-6 ? ' over' : ''}`, title: 'Hours in the 7 days to the end of this day' }, `${one(Math.round(roll * 4) / 4)} h`)),
       cycleStart && el('div', { class: 'cyc' }, 'Cycle starts'),
       chips, free,
-      pick && el('div', { class: 'badge' }, `${ordinal(pick.order)} pick`)));
+      best && el('div', { class: 'sughead' }, best.group ? `Suggest ${best.group}` : 'Suggestion'),
+      // Each suggestion is tagged D (day or afternoon) or N (night). Separately, the
+      // tile's 1st / 2nd badge sits by the date and its shift is highlighted.
+      lines.map(p => el('div', { class: `pickline${p.status === 'fsat' || p.fsat ? ' f' : ''}${p.order ? ' picked' : ''}`, 'data-s': p.start, 'data-e': p.end,
+        onclick: e => {
+          e.stopPropagation(); clearPreview();
+          // Show the list the suggestion came from, with this shift selected in it.
+          const g = homeGroup(t) || state.catalogue?.groups.find(x => groupShifts(x, t).some(c => c.start === p.start && c.end === p.end));
+          if (g) { state.group = g.id; store.set('group', g.id); }
+          setShift(t, p.start, p.end);
+        } },
+        el('span', { class: `dn${isNight(p) ? ' ns' : ''}`, title: isNight(p) ? 'Night shift' : 'Day or afternoon shift' }, isNight(p) ? 'N' : 'D'),
+        `${hhmm(p.start)}–${hhmm(p.end)} ${fmtDot(p.hours)}hr`)),
+      pick && el('div', { class: 'badge', title: 'Best order to book shifts in this break, for the most hours' }, `${ordinal(pick.order)} pick`)));
   }
   $('grid').replaceChildren(...cells);
 }
@@ -335,7 +639,7 @@ function renderGrid() {
 function showGuide(cell) {
   clearGuide();
   if (!cell || !model) return;
-  const cells = [...$('grid').children];
+  const cells = [...$('grid').querySelectorAll('.cell')];
   const t = Number(cell.dataset.t);
   let i = Number(cell.dataset.i), lastDay = t, block = false;
 
@@ -355,217 +659,99 @@ function showGuide(cell) {
   cell.append(el('div', { class: `tip7${over ? ' over7' : ''}${leftSide ? ' left' : ''}` },
     `${one(Math.round(total * 4) / 4)} h in the 7 days ${fmtShort(start)} to ${fmtShort(lastDay)}${block ? ' (whole block)' : ''}${over ? ` · over ${state.rules.max7}` : ''}`));
 }
+// Hover preview: pointing at a suggested shift crosses out what would no longer be
+// possible on the other days if that shift were taken.
+const previewCache = new Map();
+function showPreview(line) {
+  clearPreview();
+  if (!line || !model) return;
+  const start = Number(line.dataset.s), end = Number(line.dataset.e);
+  const key = `${start}-${end}`;
+  if (!previewCache.has(key)) {
+    const withShift = [...model.fixed, { id: 'preview', start, end, ot: true }].sort(bySt);
+    previewCache.set(key, new Map(planDays(withShift, state.rules, model.now, state.weeks * 7, state.catalogue ? dayShifts : null).map(d => [d.date, d])));
+  }
+  const after = previewCache.get(key);
+  const own = dayStartOf(start);
+  line.classList.add('previewing');
+  for (const cell of $('grid').querySelectorAll('.cell.can, .cell.canf')) {
+    const t = Number(cell.dataset.t);
+    const d = after.get(t);
+    if (t === own || !d) continue;
+    if (d.kind === 'no' || !d.kind) { cell.classList.add('xout'); continue; }
+    if (!d.plainMax) cell.querySelector('.free b:not(.f)')?.classList.add('x');
+    if (!d.fsatMax) cell.querySelector('.free b.f')?.classList.add('x');
+    for (const p of cell.querySelectorAll('.pickline')) {
+      const o = (d.options || []).find(x => x.start === Number(p.dataset.s) && x.end === Number(p.dataset.e));
+      if (!o) continue;
+      if (o.status === 'bad') p.classList.add('x');
+      else if (o.status === 'fsat' && !p.classList.contains('f')) p.classList.add('pf');
+    }
+  }
+}
+function clearPreview() {
+  for (const n of $('grid').querySelectorAll('.xout, .x, .pf, .previewing')) n.classList.remove('xout', 'x', 'pf', 'previewing');
+}
+
 function clearGuide() {
   for (const c of $('grid').querySelectorAll('.in7')) c.classList.remove('in7', 'over7');
   $('grid').querySelector('.tip7')?.remove();
 }
 
 // Selecting a free, eligible day adds a trial shift there straight away.
-// Clicking your own shift while it is selected takes it off again.
+// Clicking a day opens its popup. Clicking a day that has your own shift takes the shift off again.
 function select(t) {
   const own = onDay(model.mine, t)[0];
-  if (own && state.selected === t) { state.selected = null; removeMine(own.id); return; }
+  if (own) { removeMine(own.id); return; }
   state.selected = t;
-  const taken = onDay(model.fixed, t).length || onDay(model.mine, t).length;
-  const day = model.days.get(t);
-  if (!taken && day && (day.plain || day.fsat)) { addTrial(t); return; }
   renderGrid();
   renderPanel();
+  openPop();
 }
 
-// ---------- rolling 7-day chart ----------
+// ---------- day popup ----------
 
-function drawChart(without, withShift, focus, labels) {
-  const from = addDays(dayStartOf(focus.start), -7), to = addDays(dayStartOf(focus.start), 9);
-  const a = rollingSeries(withShift, from, to), b = rollingSeries(without, from, to);
-  const limit = state.rules.max7;
-  const peak = Math.max(...a.map(p => p.hours), limit);
-  const yMax = Math.max(70, Math.ceil((peak + 5) / 10) * 10);
-  const X0 = 30, X1 = 372, Y0 = 12, Y1 = 178;
-  const x = t => X0 + (t - from) / (to - from) * (X1 - X0);
-  const y = h => Y1 - h / yMax * (Y1 - Y0);
-  const path = pts => pts.map((p, i) => `${i ? 'L' : 'M'}${x(p.t).toFixed(1)},${y(p.hours).toFixed(1)}`).join('');
+function openPop() { const d = $('pop'); if (!d.open) d.showModal(); }
+function closePop() { const d = $('pop'); if (d.open) d.close(); }
 
-  const root = svg('svg', { viewBox: '0 0 380 200', role: 'img', 'aria-label': `Hours worked in the previous 7 days, ${fmtShort(from)} to ${fmtShort(to)}, ${labels[0].toLowerCase()} and ${labels[1].toLowerCase()}` });
-  for (let h = 0; h <= yMax; h += 20) {
-    root.append(svg('line', { x1: X0, x2: X1, y1: y(h), y2: y(h), stroke: 'var(--grid)', 'stroke-width': 1 }));
-    root.append(svg('text', { x: X0 - 5, y: y(h) + 3, 'text-anchor': 'end' }, h));
-  }
-  for (let t = from, n = 0; t <= to; t = addDays(t, 1), n++) {
-    if (n % 2 === 0) {
-      root.append(svg('line', { x1: x(t), x2: x(t), y1: Y1, y2: Y1 + 4, stroke: 'var(--axis)', 'stroke-width': 1 }));
-      if (n < 16) root.append(svg('text', { x: x(t), y: Y1 + 15, 'text-anchor': n ? 'middle' : 'start' }, fmtShort(t)));
-    }
-  }
-  // The shift itself, as a wash behind the lines.
-  root.append(svg('rect', { x: x(focus.start), y: Y0, width: Math.max(1.5, x(focus.end) - x(focus.start)), height: Y1 - Y0, fill: 'var(--series-1)', opacity: 0.12 }));
-  root.append(svg('line', { x1: X0, x2: X1, y1: y(limit), y2: y(limit), stroke: 'var(--danger)', 'stroke-width': 1 }));
-  root.append(svg('text', { x: X1, y: y(limit) - 4, 'text-anchor': 'end' }, `${limit} h limit`));
-  root.append(svg('path', { d: path(b), fill: 'none', stroke: 'var(--series-2)', 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
-  root.append(svg('path', { d: path(a), fill: 'none', stroke: 'var(--series-1)', 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
-
-  // Crosshair and tooltip.
-  const hair = svg('line', { y1: Y0, y2: Y1, stroke: 'var(--axis)', 'stroke-width': 1, visibility: 'hidden' });
-  const dotA = svg('circle', { r: 4, fill: 'var(--series-1)', stroke: 'var(--panel)', 'stroke-width': 2, visibility: 'hidden' });
-  const dotB = svg('circle', { r: 4, fill: 'var(--series-2)', stroke: 'var(--panel)', 'stroke-width': 2, visibility: 'hidden' });
-  const hit = svg('rect', { x: X0, y: Y0, width: X1 - X0, height: Y1 - Y0, fill: 'transparent' });
-  root.append(hair, dotB, dotA, hit);
-  const key = c => el('i', { class: 'lk', style: `background: var(${c})` });
-  const tip = el('div', { class: 'tip', hidden: true });
-  const wrap = el('div', { class: 'viz' },
-    el('div', { class: 'legend' }, el('span', {}, key('--series-1'), labels[0]), el('span', {}, key('--series-2'), labels[1])),
-    root, tip);
-  const move = e => {
-    const box = root.getBoundingClientRect();
-    const px = (e.clientX - box.left) / box.width * 380;
-    const i = Math.max(0, Math.min(a.length - 1, Math.round((px - X0) / (X1 - X0) * (a.length - 1))));
-    const cx = x(a[i].t);
-    for (const n of [hair, dotA, dotB]) n.setAttribute('visibility', 'visible');
-    hair.setAttribute('x1', cx); hair.setAttribute('x2', cx);
-    dotA.setAttribute('cx', cx); dotA.setAttribute('cy', y(a[i].hours));
-    dotB.setAttribute('cx', cx); dotB.setAttribute('cy', y(b[i].hours));
-    tip.replaceChildren(
-      el('strong', {}, `${fmtDay(a[i].t)} ${fmtTime(a[i].t)}`),
-      el('div', {}, key('--series-1'), `${labels[0]}: ${one(a[i].hours)} h`),
-      el('div', {}, key('--series-2'), `${labels[1]}: ${one(b[i].hours)} h`));
-    tip.hidden = false;
-    const left = cx / 380 * box.width;
-    tip.style.top = '24px';
-    tip.style.left = left > box.width / 2 ? '' : `${left + 10}px`;
-    tip.style.right = left > box.width / 2 ? `${box.width - left + 10}px` : '';
-  };
-  const leave = () => { tip.hidden = true; for (const n of [hair, dotA, dotB]) n.setAttribute('visibility', 'hidden'); };
-  hit.addEventListener('pointermove', move);
-  hit.addEventListener('pointerleave', leave);
-
-  // Table view: the value at the end of each day.
-  const rows = [];
-  for (let t = addDays(from, 1); t <= to; t = addDays(t, 1)) {
-    const i = a.findIndex(p => p.t >= t);
-    if (i >= 0) rows.push(el('tr', {}, el('td', {}, fmtDay(t - 1)), el('td', {}, one(a[i].hours)), el('td', {}, one(b[i].hours))));
-  }
-  wrap.append(el('details', {}, el('summary', {}, 'Show as a table'),
-    el('table', {}, el('thead', {}, el('tr', {}, el('th', {}, 'End of day'), el('th', {}, labels[0]), el('th', {}, labels[1]))), el('tbody', {}, rows))));
-  return { node: wrap, series: a };
+// A link that opens Google Calendar with this shift filled in, for the user to save.
+function googleLink(s) {
+  const z = t => new Date(t).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+  return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent('OT')}&dates=${z(s.start)}/${z(s.end)}`;
 }
 
-// When the rolling total is next at or under the limit after its last time over.
-function backUnder(series, limit) {
-  let last = -1;
-  series.forEach((p, i) => { if (p.hours > limit + 1e-6) last = i; });
-  return last >= 0 && last + 1 < series.length ? series[last + 1].t : null;
-}
-
-// ---------- side panel ----------
-
-function fact(label, value, note) {
-  return el('div', { class: 'fact' }, el('small', {}, label), el('b', {}, value), note && el('span', {}, ` ${note}`));
-}
-
+// What the popup shows for the selected day: the site and role buttons and that
+// day's shifts, with the chosen one marked.
 function renderPanel() {
   const panel = $('panel');
   const t = state.selected;
-  const { now, fixed, mine, days } = model;
-  if (t == null) {
-    fill(panel, el('h2', {}, 'Try a shift'),
-      el('p', {}, 'Click a day on the calendar to add an overtime shift there.'),
-      el('p', { class: 'hint' }, `It starts at ${fmtH(clampHours(DEFAULT_HOURS))} and you can change the length. The days around it update to show what is still possible, and days that can no longer take overtime turn red.`));
-    return;
-  }
+  if (t == null || !model) { closePop(); return; }
+  const { now, fixed, mine } = model;
+  const head = el('h2', {}, fmtDay(t));
   const own = onDay(mine, t)[0];
-  if (own) { fill(panel, trialPanel(t, own)); return; }
-  const shifts = onDay(fixed, t);
-  if (shifts.length) { fill(panel, shiftPanel(t, shifts)); return; }
-  if (addDays(t, 1) <= now) { fill(panel, el('h2', {}, fmtDay(t)), el('p', { class: 'hint' }, 'This day has passed.')); return; }
-  const day = days.get(t);
-  if (day?.plain || day?.fsat) {
-    fill(panel, el('h2', {}, fmtDay(t)),
-      day.plain
-        ? el('div', { class: 'verdict good' }, `Up to ${fmtH(day.plain.hours)} without an FSAT`, el('small', {}, `Longer than that needs an FSAT.`))
-        : el('div', { class: 'verdict warn' }, 'FSAT shift only', el('small', {}, `Any overtime here takes you over the limit.`)),
-      el('div', { class: 'actions' }, el('button', { class: 'primary', onclick: () => addTrial(t) }, 'Add a shift here')));
+  if (own) {
+    const base = fixed.filter(s => s.id !== own.id);
+    const what = own.status === 'bad' ? 'not allowed' : own.status === 'fsat' ? 'needs an FSAT' : 'no FSAT needed';
+    fill(panel, head,
+      el('p', { class: `chosen ${own.status}` }, `OT ${hhmm(own.start)}–${hhmm(own.end)} · ${fmtDot(lenOf(own))}hr · ${what}`),
+      own.status === 'bad' && el('ul', { class: 'hint' }, own.reasons.map(x => el('li', {}, x))),
+      groupPicker(), shiftButtons(t, base, own.start),
+      el('div', { class: 'links' },
+        own.status !== 'bad' && el('a', { href: googleLink(own), target: '_blank', rel: 'noopener' }, 'Add to Google Calendar'),
+        el('button', { class: 'link', onclick: () => removeMine(own.id) }, 'Remove this shift')));
     return;
   }
-  fill(panel, el('h2', {}, fmtDay(t)),
-    el('div', { class: 'verdict bad' }, 'No overtime possible', day?.blocker && el('small', {}, day.blocker)));
-}
-
-function shiftPanel(t, shifts) {
-  const { fixed } = model;
-  const s = shifts[0];
-  const peak = windowPeak(fixed, s, 7 * DAY);
-  const chart = drawChart(fixed.filter(x => x !== s), fixed, s, ['With this shift', 'Without it']);
-  return [
-    el('h2', {}, fmtDay(t)),
-    ...shifts.map(x => el('div', { class: `chip ${x.ot ? 'mine' : 'shift'}` },
-      el('b', {}, `${x.ot ? 'Overtime ' : ''}${fmtTime(x.start)}–${fmtTime(x.end)} · ${fmtH(lenOf(x))}`),
-      el('span', {}, x.title))),
-    el('div', { class: 'facts' },
-      fact('7-day rolling peak', `${one(peak)} h`, `of ${state.rules.max7}`),
-      fact('Type', s.ot ? 'Overtime' : 'Rostered')),
-    el('div', {}, el('h3', {}, 'Your rolling 7 days'), chart.node),
-    el('div', { class: 'actions' }, shifts.map(x => el('button', { title: 'Stop counting this calendar event as a shift', onclick: () => toggleIgnored(x.id) }, 'Not a shift'))),
-  ];
-}
-
-// One of your own overtime shifts: change its length with the buttons and the
-// whole calendar is worked out again around it.
-function trialPanel(t, own) {
-  const { fixed, plan, now, until } = model;
-  const r = state.rules;
-  const base = fixed.filter(s => s.id !== own.id);
-  const hours = lenOf(own);
-  const res = evaluate(base, own, { ...r, fsat: true, exact: true });
-  const before = windowPeak(base, own, 7 * DAY);
-  const plainMax = dayMaxPlain(base, t);
-
-  const verdict = own.status === 'bad'
-    ? el('div', { class: 'verdict bad' }, 'Not allowed', el('ul', {}, own.reasons.map(x => el('li', {}, x))))
-    : own.status === 'fsat'
-      ? el('div', { class: 'verdict warn' }, 'FSAT shift',
-        el('small', {}, `Takes you over ${res.peak7 > r.max7 + 1e-6 ? `${r.max7} h in 7 days` : `${r.max28} h in the cycle`}. Needs an FSAT before the shift, and approval where your workplace requires it.`))
-      : el('div', { class: 'verdict good' }, 'No FSAT needed', el('small', {}, `Stays within ${r.max7} h in 7 days.`));
-
-  const btns = [];
-  for (let h = Math.ceil(r.otMin * 2) / 2; h <= r.otMax + 1e-9; h += 0.5) {
-    btns.push(el('button', { class: `small${Math.abs(h - hours) < 1e-9 ? ' on' : ''}`, onclick: () => setHours(own.id, h) }, String(h)));
+  const shifts = onDay(fixed, t);
+  if (shifts.length) {
+    fill(panel, head,
+      shifts.map(x => el('p', { class: 'chosen' }, `${x.ot ? 'OT ' : ''}${hhmm(x.start)}–${hhmm(x.end)} · ${fmtDot(lenOf(x))}hr · ${x.title}`)),
+      el('div', { class: 'links' }, shifts.map(x => [
+        el('button', { class: 'link', onclick: () => toggleOt(x) }, x.ot ? 'Mark as rostered' : 'Mark as overtime'),
+        el('button', { class: 'link', onclick: () => toggleIgnored(x.id) }, 'Not a shift')])));
+    return;
   }
-  if (plainMax && Math.round(plainMax * 2) !== plainMax * 2) {
-    btns.push(el('button', { class: `small${Math.abs(plainMax - hours) < 1e-9 ? ' on' : ''}`, onclick: () => setHours(own.id, plainMax) }, `${fmtH(plainMax)} (most without FSAT)`));
-  }
-
-  const withAll = own.status === 'bad' ? [...base, own].sort(bySt) : fixed;
-  const chart = drawChart(base, withAll, own, ['With this shift', 'Without it']);
-  const under = res.peak7 > r.max7 + 1e-6 ? backUnder(chart.series, r.max7) : null;
-  const cyc = cycleOf(own.start, r);
-
-  const br = findBreaks(base, now, until).find(b => own.start >= b.gapStart && own.start < b.gapEnd);
-  const here = br ? plan.filter(p => p.start >= br.gapStart && p.start < br.gapEnd) : [];
-  const dayOpt = p => { const d = model.days.get(dayStartOf(p.start)); return d?.plain ? `up to ${fmtH(d.plain.hours)}, no FSAT` : 'FSAT shift'; };
-  const next = own.status === 'bad' ? null : el('div', { class: 'next' },
-    el('h3', {}, 'After this shift'),
-    here.length
-      ? el('div', {}, 'Next best in this break:', el('ul', {}, here.map(p => el('li', {},
-        el('button', { class: 'link', onclick: () => select(dayStartOf(p.start)) }, fmtDay(p.start)), `: ${dayOpt(p)}`))))
-      : el('p', {}, 'No more overtime fits in this break.'));
-
-  const startSel = el('select', { 'aria-label': 'Assumed start time', onchange: e => setStart(own.id, t + Number(e.target.value) * H) });
-  for (let m = 0; m < 48; m++) startSel.append(el('option', { value: m / 2 }, fmtTime(t + m * H / 2)));
-  startSel.value = String((own.start - t) / H);
-
-  return [
-    el('h2', {}, fmtDay(t)),
-    verdict,
-    el('div', {}, el('h3', {}, 'Shift length, hours'), el('div', { class: 'quick' }, btns)),
-    el('div', { class: 'facts' },
-      fact('7-day rolling peak', `${one(res.peak7)} h`, `was ${one(before)} · limit ${r.max7}`),
-      fact(cyc ? 'This roster cycle' : '28-day rolling peak', `${one(res.peak28 ?? 0)} h`, `limit ${r.max28}`),
-      under && fact(`Back to ${r.max7} h or under`, `${fmtDay(under)} ${fmtTime(under)}`)),
-    el('div', {}, el('h3', {}, 'What it does to your rolling 7 days'), chart.node),
-    next,
-    el('label', { class: 'assumed' }, 'Assumed start ', startSel, ` to ${fmtTime(own.end)}`),
-    el('div', { class: 'actions' }, el('button', { onclick: () => removeMine(own.id) }, 'Remove this shift')),
-  ];
+  if (addDays(t, 1) <= now) { fill(panel, head, el('p', { class: 'hint' }, 'This day has passed.')); return; }
+  fill(panel, head, groupPicker(), shiftButtons(t, fixed, null));
 }
 
 // ---------- page ----------
@@ -573,7 +759,6 @@ function trialPanel(t, own) {
 function render() {
   const has = state.source !== null;
   $('connectPanel').hidden = has;
-  $('controls').hidden = !has;
   $('results').hidden = !has;
   $('refresh').hidden = state.source !== 'link';
   $('change').hidden = !has;
@@ -583,53 +768,50 @@ function render() {
   compute();
   if (state.selected != null && (state.selected < addDays(dayStartOf(model.now), -7) || state.selected >= addDays(model.until, 7))) state.selected = null;
   renderSummary();
+  renderNow();
   renderGrid();
   renderPanel();
 }
 
-function syncRuleInputs() {
-  for (const input of document.querySelectorAll('[data-rule]')) {
-    const v = state.rules[input.dataset.rule];
-    if (input.type === 'checkbox') input.checked = v; else input.value = v;
-  }
-}
+$('grid').addEventListener('pointerover', e => { if (e.pointerType === 'mouse') showGuide(e.target.closest('.cell')); });
+$('grid').addEventListener('pointerleave', () => { clearGuide(); clearPreview(); });
+$('grid').addEventListener('pointerover', e => { if (e.pointerType !== 'mouse') return; const line = e.target.closest('.pickline'); if (line) showPreview(line); else clearPreview(); });
 
-$('grid').addEventListener('pointerover', e => showGuide(e.target.closest('.cell')));
-$('grid').addEventListener('pointerleave', clearGuide);
-$('grid').addEventListener('focusin', e => showGuide(e.target.closest('.cell')));
-$('grid').addEventListener('focusout', clearGuide);
+// Touch: a tap does what a click does. A long press does what hovering does:
+// on a suggestion it shows what that shift would rule out, on a day it shows
+// the 7 days behind its total. The next touch anywhere clears it.
+{
+  let timer = null, startX = 0, startY = 0, held = false;
+  const cancel = () => { clearTimeout(timer); timer = null; };
+  $('grid').addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse') return;
+    clearGuide(); clearPreview();
+    held = false; startX = e.clientX; startY = e.clientY;
+    const line = e.target.closest('.pickline'), cell = e.target.closest('.cell');
+    cancel();
+    timer = setTimeout(() => {
+      held = true;
+      if (line) showPreview(line); else if (cell) showGuide(cell);
+      navigator.vibrate?.(12);
+    }, 450);
+  });
+  $('grid').addEventListener('pointermove', e => { if (timer && Math.hypot(e.clientX - startX, e.clientY - startY) > 10) cancel(); });
+  for (const type of ['pointerup', 'pointercancel']) $('grid').addEventListener(type, cancel);
+  // The click that follows a long press is swallowed, so it does not also open the day.
+  $('grid').addEventListener('click', e => { if (held) { held = false; e.stopPropagation(); e.preventDefault(); } }, true);
+  $('grid').addEventListener('contextmenu', e => { if (held || timer) e.preventDefault(); });
+}
+renderGuide();
 $('load').addEventListener('click', () => loadLink($('link').value));
 $('link').addEventListener('keydown', e => { if (e.key === 'Enter') loadLink($('link').value); });
 $('file').addEventListener('change', e => { if (e.target.files[0]) loadFile(e.target.files[0]); e.target.value = ''; });
 $('sample').addEventListener('click', useSample);
 $('refresh').addEventListener('click', () => loadLink(state.link));
 $('change').addEventListener('click', changeCalendar);
-$('weeks').addEventListener('change', e => {
-  state.weeks = Number(e.target.value);
-  store.set('weeks', state.weeks);
-  if (state.ics) { try { readCalendar(); } catch (err) { showMessage(err.message, true); } }
-  render();
-});
-for (const input of document.querySelectorAll('[data-rule]')) {
-  input.addEventListener('change', () => {
-    const key = input.dataset.rule;
-    const value = input.type === 'checkbox' ? input.checked : input.type === 'date' ? input.value : Number(input.value);
-    const valid = input.type !== 'number' || value > 0 || (key === 'minBreak' && value === 0);
-    const r = { ...state.rules, [key]: value };
-    if (!valid || r.otMin > r.otMax) { syncRuleInputs(); return; }
-    state.rules = r;
-    store.set('rules', state.rules);
-    render();
-  });
-}
-$('resetRules').addEventListener('click', () => {
-  state.rules = { ...DEFAULT_RULES };
-  store.set('rules', state.rules);
-  syncRuleInputs();
-  render();
-});
-
-$('weeks').value = String(state.weeks);
-syncRuleInputs();
+$('pop').addEventListener('close', () => { if (state.selected != null) { state.selected = null; if (model) renderGrid(); } });
+$('pop').addEventListener('click', e => { if (e.target === $('pop')) closePop(); });   // click outside the box
+$('popClose').addEventListener('click', closePop);
 render();
 if (state.link) { $('link').value = state.link; loadLink(state.link); }
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
