@@ -1,0 +1,7 @@
+# Employer documents and anything personal stay out of the repo
+*.pdf
+*.ics
+
+node_modules/
+.claude/
+.env

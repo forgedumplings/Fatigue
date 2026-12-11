@@ -1,0 +1,12 @@
+{
+  "name": "fatigue-overtime-planner",
+  "version": "0.1.0",
+  "description": "Shows when overtime fits inside fatigue work-hour limits, from a roster calendar link.",
+  "type": "module",
+  "private": true,
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test.mjs && node test-ics.mjs"
+  }
+}
