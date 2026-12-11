@@ -394,6 +394,24 @@ function shiftButtons(day, base, ownStart) {
   }));
 }
 
+// What each day could take, given a set of fixed shifts. The two hours lines come
+// from the rules alone (any start, any length); the options and suggestions come
+// from the listed shifts.
+function buildDays(fixed, now) {
+  const r = state.rules, n = state.weeks * 7;
+  const days = new Map(planDays(fixed, r, now, n, state.catalogue ? dayShifts : null).map(d => [d.date, d]));
+  if (state.catalogue) {
+    const general = new Map(planDays(fixed, r, now, n, null).map(d => [d.date, d]));
+    for (const d of days.values()) {
+      if (!d.options) continue;
+      d.best = suggest(d);
+      const g = general.get(d.date);
+      if (g && g.kind) Object.assign(d, { kind: g.kind, min: g.min, max: g.max, plainMax: g.plainMax, plainMin: g.plainMin, fsatMin: g.fsatMin, fsatMax: g.fsatMax, blocker: g.blocker });
+    }
+  }
+  return days;
+}
+
 // Your overtime is checked in the order you added it (booking order): each one
 // against the roster plus the ones before it. One that breaks a rule is shown
 // but not counted.
@@ -414,19 +432,8 @@ function compute() {
   previewCache.clear();
   homeRoster = fixed.filter(x => !x.mine);
   const plan = planOvertime(fixed, r, now, until, state.catalogue ? dayShifts : null);
-  const days = new Map(planDays(fixed, r, now, state.weeks * 7, state.catalogue ? dayShifts : null).map(d => [d.date, d]));
+  const days = buildDays(fixed, now);
   model = { now, until, fixed, mine, plan, days };
-  if (state.catalogue) {
-    // The two hours lines on a tile come from the rules alone (any start, any length);
-    // the suggestions beneath them come from the listed shifts.
-    const general = new Map(planDays(fixed, r, now, state.weeks * 7, null).map(d => [d.date, d]));
-    for (const d of days.values()) {
-      if (!d.options) continue;
-      d.best = suggest(d);
-      const g = general.get(d.date);
-      if (g && g.kind) Object.assign(d, { kind: g.kind, min: g.min, max: g.max, plainMax: g.plainMax, plainMin: g.plainMin, fsatMin: g.fsatMin, fsatMax: g.fsatMax, blocker: g.blocker });
-    }
-  }
 }
 
 const savePlanned = () => store.set('planned', state.planned);
@@ -669,23 +676,25 @@ function showPreview(line) {
   const key = `${start}-${end}`;
   if (!previewCache.has(key)) {
     const withShift = [...model.fixed, { id: 'preview', start, end, ot: true }].sort(bySt);
-    previewCache.set(key, new Map(planDays(withShift, state.rules, model.now, state.weeks * 7, state.catalogue ? dayShifts : null).map(d => [d.date, d])));
+    previewCache.set(key, buildDays(withShift, model.now));
   }
   const after = previewCache.get(key);
   const own = dayStartOf(start);
   line.classList.add('previewing');
+  // Only what the shift changes is marked: a day or a line that was possible and no longer is.
   for (const cell of $('grid').querySelectorAll('.cell.can, .cell.canf')) {
     const t = Number(cell.dataset.t);
-    const d = after.get(t);
-    if (t === own || !d) continue;
-    if (d.kind === 'no' || !d.kind) { cell.classList.add('xout'); continue; }
-    if (!d.plainMax) cell.querySelector('.free b:not(.f)')?.classList.add('x');
-    if (!d.fsatMax) cell.querySelector('.free b.f')?.classList.add('x');
+    const was = model.days.get(t), now = after.get(t);
+    if (t === own || !was || !now) continue;
+    if (now.kind === 'no' || !now.kind) { cell.classList.add('xout'); continue; }
+    if (was.plainMax > 0 && !(now.plainMax > 0)) cell.querySelector('.free b:not(.f)')?.classList.add('x');
+    if (was.fsatMax > 0 && !(now.fsatMax > 0)) cell.querySelector('.free b.f')?.classList.add('x');
     for (const p of cell.querySelectorAll('.pickline')) {
-      const o = (d.options || []).find(x => x.start === Number(p.dataset.s) && x.end === Number(p.dataset.e));
-      if (!o) continue;
+      const same = x => x.start === Number(p.dataset.s) && x.end === Number(p.dataset.e);
+      const before = (was.options || []).find(same), o = (now.options || []).find(same);
+      if (!before || !o || before.status === 'bad') continue;
       if (o.status === 'bad') p.classList.add('x');
-      else if (o.status === 'fsat' && !p.classList.contains('f')) p.classList.add('pf');
+      else if (o.status === 'fsat' && before.status === 'plain') p.classList.add('pf');
     }
   }
 }
