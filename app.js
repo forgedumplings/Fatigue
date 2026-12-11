@@ -492,11 +492,11 @@ function renderConfirm() {
   clearPreview();
   if (!p || !model) return;
   const rated = rateShift(model.fixed.filter(s => dayStartOf(s.start) !== p.day || !s.mine), p, state.rules, Date.now());
-  const what = rated.status === 'bad' ? `not allowed: ${rated.reason}` : rated.status === 'fsat' ? 'needs an FSAT' : 'no FSAT needed';
-  const add = el('button', { class: 'primary', onclick: () => { const q = state.pending; state.pending = null; setShift(q.day, q.start, q.end); } }, 'Add shift');
+  const what = rated.status === 'bad' ? `not allowed: ${rated.reason}` : rated.status === 'fsat' ? 'FSAT' : 'no FSAT';
+  const add = el('button', { class: 'primary', onclick: () => { const q = state.pending; state.pending = null; setShift(q.day, q.start, q.end); } }, 'Add');
   add.disabled = rated.status === 'bad';
   fill(bar,
-    el('div', { class: `cb-text ${rated.status}` }, el('b', {}, `${fmtDay(p.start)} · ${hhmm(p.start)}–${hhmm(p.end)}`), el('span', {}, `${fmtDot(rated.hours)}hr · ${what}`)),
+    el('div', { class: `cb-text ${rated.status}` }, el('b', {}, `${fmtDay(p.start)} ${hhmm(p.start)}–${hhmm(p.end)}`), el('span', {}, `${fmtDot(rated.hours)}hr · ${what}`)),
     el('div', { class: 'cb-btns' }, el('button', { onclick: () => { state.pending = null; renderGrid(); renderConfirm(); } }, 'Cancel'), add));
   applyPreview(p.start, p.end);
   const line = [...$('grid').querySelectorAll('.pickline')].find(l => Number(l.dataset.s) === p.start && Number(l.dataset.e) === p.end);
@@ -510,7 +510,7 @@ function toast(text, undo) {
   fill(t, el('span', {}, text), undo && el('button', { class: 'link', onclick: () => { t.hidden = true; undo(); } }, 'Undo'));
   t.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { t.hidden = true; }, 7000);
+  toastTimer = setTimeout(() => { t.hidden = true; }, 3000);
 }
 
 function setShift(day, start, end) {
@@ -524,7 +524,6 @@ function setShift(day, start, end) {
   closePop();
   savePlanned();
   render();
-  toast(`Added ${fmtDay(start)} ${hhmm(start)}–${hhmm(end)}`, () => removeMine(`mine-${day}`, true));
 }
 function setHours(id, hours) {
   const p = state.planned.find(x => x.id === id);
@@ -550,7 +549,7 @@ function removeMine(id, quiet = false) {
   state.planned = state.planned.filter(p => p.id !== id);
   savePlanned();
   render();
-  if (gone && !quiet) toast(`Removed ${fmtDay(gone.start)} ${hhmm(gone.start)}–${hhmm(gone.end)}`, () => { state.planned.push(gone); savePlanned(); render(); });
+  if (gone && !quiet) toast('Shift removed', () => { state.planned.push(gone); savePlanned(); render(); });
 }
 // A calendar shift counts as overtime when its title has the tag "OT"; this flips it by hand.
 function toggleOt(shift) {
@@ -710,7 +709,7 @@ function renderGrid() {
       list && !mineHere && shifts.length > 0 && future && rowBtn('Details', () => select(t))));
   }
   $('grid').replaceChildren(...cells);
-  if (state.pending) renderConfirm();
+  renderConfirm();
 }
 
 // Hover guide: a line over the 7 days that make up a rolling total, with the total.
@@ -786,7 +785,7 @@ function clearGuide() {
 // Clicking a day opens its popup. Clicking a day that has your own shift takes the shift off again.
 function select(t) {
   const own = onDay(model.mine, t)[0];
-  if (own && !isTouch()) { removeMine(own.id); return; }
+  if (own) { removeMine(own.id); return; }
   state.selected = t;
   renderGrid();
   renderPanel();

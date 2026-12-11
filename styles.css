@@ -500,3 +500,16 @@ body.confirming .toast { bottom: 96px; }
   .cell > .badge { left: 22px; font-size: 8px; padding: 0 4px; }
   .cell.xout::after { content: 'OUT'; font-size: 8px; padding: 0 4px; top: 4px; right: 4px; }
 }
+
+/* Slim confirm bar and a brief undo message. */
+.confirmbar { width: auto; max-width: calc(100vw - 16px); gap: 10px; padding: 6px 6px 6px 10px; border-radius: 999px; bottom: max(10px, env(safe-area-inset-bottom)); }
+.cb-text { flex-direction: row; align-items: baseline; gap: 8px; border-left: 0; padding-left: 0; white-space: nowrap; font-size: 13px; }
+.cb-text::before { content: ''; width: 9px; height: 9px; border-radius: 50%; background: var(--ok); align-self: center; flex: none; }
+.cb-text.fsat::before { background: var(--fsat); } .cb-text.bad::before { background: var(--no); }
+.cb-text span { font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
+.cb-btns { gap: 6px; }
+.cb-btns button { padding: 6px 14px; min-height: 36px; border-radius: 999px; font-size: 13px; }
+body.confirming { padding-bottom: 72px; }
+.toast { padding: 7px 14px; font-size: 13px; gap: 10px; }
+body.confirming .toast { bottom: 62px; }
+@media (max-width: 480px) { .cb-text { flex-direction: column; align-items: flex-start; gap: 0; padding-left: 16px; position: relative; } .cb-text::before { position: absolute; left: 0; top: 6px; } }
