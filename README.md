@@ -51,6 +51,17 @@ node server.js
 
 Then open http://localhost:5173. Set `PORT` and `HOST` to change where it listens.
 
+## Hosting
+
+The public copy is at https://ot-planner.pages.dev, on Cloudflare Pages.
+`functions/api/ics.js` does the calendar fetch there in place of `server.js`.
+
+To publish a new version, copy the page files into `dist/` and run:
+
+```
+npx wrangler pages deploy dist --project-name ot-planner --branch main
+```
+
 ## Tests
 
 ```
@@ -68,7 +79,8 @@ npm test
 
 | File | Purpose |
 |---|---|
-| `server.js` | Serves the page and fetches calendar links |
+| `server.js` | Serves the page and fetches calendar links when run locally |
+| `functions/api/ics.js` | Fetches calendar links on the hosted copy |
 | `engine.js` | The rules and the overtime planner |
 | `ics.js` | Turns calendar text into shifts |
 | `shift-list.js` | Shift start times and lengths by category |

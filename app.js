@@ -173,20 +173,20 @@ function readCalendar() {
 // allowed to read them directly. On static hosting (such as GitHub Pages) there is
 // no server, so try the link directly and otherwise say what to do instead.
 async function fetchCalendar(link) {
-  let res = null;
-  try {
-    res = await fetch('api/ics', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: link }),
-    });
-  } catch { /* no server reachable */ }
-  if (res?.ok) return res.text();
-  if (res && res.status === 400) throw new Error((await res.json().catch(() => ({}))).error || 'Could not load that calendar.');
+  for (const endpoint of ['api/ics']) {
+    let res = null;
+    try {
+      res = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: link }) });
+    } catch { /* not reachable */ }
+    if (res?.ok) return res.text();
+    if (res && res.status === 400) throw new Error((await res.json().catch(() => ({}))).error || 'Could not load that calendar.');
+  }
   try {
     const direct = await fetch(link.replace(/^webcal:/i, 'https:'));
     const text = direct.ok ? await direct.text() : '';
     if (text.includes('BEGIN:VCALENDAR')) return text;
   } catch { /* blocked by the calendar provider */ }
-  throw new Error('This copy of the app cannot read calendar links. Download your calendar as a file and use "choose a calendar file" below instead.');
+  throw new Error('This copy cannot read calendar links. Open ot-planner.pages.dev instead, or use a calendar file below.');
 }
 
 async function loadLink(link) {
