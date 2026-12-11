@@ -95,8 +95,10 @@
   <section aria-label="Calendar">
     <div class="dow"><span></span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
     <div id="grid" class="cal"></div>
-    <p class="hint">Click a day to choose a shift. Click a suggestion to take it, or a shift you added to remove it.</p>
+    <p class="hint">Choose a suggested shift to see what it rules out, then confirm to add it.</p>
   </section>
+  <div id="confirmBar" class="confirmbar" hidden></div>
+  <div id="toast" class="toast" role="status" hidden></div>
   <dialog id="pop" aria-label="Shifts for the day">
     <button id="popClose" class="popx" aria-label="Close">×</button>
     <div id="panel" class="side"></div>

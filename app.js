@@ -42,6 +42,7 @@ const state = {
   group: store.get('group', null),
   weeks: 8,                                  // always the next 8 weeks
   selected: null,               // start-of-day timestamp of the selected cell
+  pending: null,                // { day, start, end }: a shift chosen but not yet confirmed
 };
 let model = null;               // { now, until, fixed, mine, plan, days }
 
@@ -404,7 +405,7 @@ function shiftButtons(day, base, ownStart) {
   if (!opts.length) return el('p', { class: 'hint' }, 'No shifts listed for this day.');
   return el('div', { class: 'shiftlist' }, opts.map(o => {
     const tag = o.status === 'plain' ? 'no FSAT' : o.status === 'fsat' ? 'FSAT' : o.reason;
-    const b = el('button', { class: `opt ${o.status}${o.start === ownStart ? ' on' : ''}`, onclick: () => setShift(day, o.start, o.end) },
+    const b = el('button', { class: `opt ${o.status}${o.start === ownStart ? ' on' : ''}`, onclick: () => chooseShift(day, o.start, o.end) },
       el('b', {}, `${fmtTime(o.start)}–${fmtTime(o.end)}`), el('span', {}, `${fmtShortH(o.hours)} · ${tag}`));
     b.disabled = o.status === 'bad';
     return b;
@@ -464,6 +465,54 @@ function addTrial(day) {
   render();
 }
 // Put one of the day's real shifts on that day, replacing any trial already there.
+const isList = () => window.matchMedia('(max-width: 959px)').matches;       // one day per row
+const isTouch = () => window.matchMedia('(pointer: coarse)').matches;
+
+// Choosing a shift only marks it. It shows what the shift would rule out and
+// raises the confirm bar; nothing is added until "Add shift" is pressed.
+// Choosing the same shift again lets go of it.
+function chooseShift(day, start, end) {
+  const same = state.pending && state.pending.start === start && state.pending.end === end;
+  state.pending = same ? null : { day, start, end };
+  if (!same) {
+    const g = homeGroup(day);
+    const inCurrent = currentGroup() && groupShifts(currentGroup(), day).some(c => c.start === start && c.end === end);
+    if (!inCurrent && g && groupShifts(g, day).some(c => c.start === start && c.end === end)) { state.group = g.id; store.set('group', g.id); }
+  }
+  state.selected = null;
+  closePop();
+  renderGrid();
+  renderConfirm();
+}
+
+function renderConfirm() {
+  const bar = $('confirmBar'), p = state.pending;
+  document.body.classList.toggle('confirming', !!p);
+  bar.hidden = !p;
+  clearPreview();
+  if (!p || !model) return;
+  const rated = rateShift(model.fixed.filter(s => dayStartOf(s.start) !== p.day || !s.mine), p, state.rules, Date.now());
+  const what = rated.status === 'bad' ? `not allowed: ${rated.reason}` : rated.status === 'fsat' ? 'needs an FSAT' : 'no FSAT needed';
+  const add = el('button', { class: 'primary', onclick: () => { const q = state.pending; state.pending = null; setShift(q.day, q.start, q.end); } }, 'Add shift');
+  add.disabled = rated.status === 'bad';
+  fill(bar,
+    el('div', { class: `cb-text ${rated.status}` }, el('b', {}, `${fmtDay(p.start)} · ${hhmm(p.start)}–${hhmm(p.end)}`), el('span', {}, `${fmtDot(rated.hours)}hr · ${what}`)),
+    el('div', { class: 'cb-btns' }, el('button', { onclick: () => { state.pending = null; renderGrid(); renderConfirm(); } }, 'Cancel'), add));
+  applyPreview(p.start, p.end);
+  const line = [...$('grid').querySelectorAll('.pickline')].find(l => Number(l.dataset.s) === p.start && Number(l.dataset.e) === p.end);
+  line?.classList.add('previewing');
+}
+
+// A short message with an Undo button after a shift is added or removed.
+let toastTimer = null;
+function toast(text, undo) {
+  const t = $('toast');
+  fill(t, el('span', {}, text), undo && el('button', { class: 'link', onclick: () => { t.hidden = true; undo(); } }, 'Undo'));
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.hidden = true; }, 7000);
+}
+
 function setShift(day, start, end) {
   const own = state.planned.find(p => dayStartOf(p.start) === day);
   const g = currentGroup();
@@ -471,9 +520,11 @@ function setShift(day, start, end) {
   if (own) Object.assign(own, { start, end, startFixed: true, label });
   else state.planned.push({ id: `mine-${day}`, start, end, startFixed: true, label });
   state.selected = null;
+  state.pending = null;
   closePop();
   savePlanned();
   render();
+  toast(`Added ${fmtDay(start)} ${hhmm(start)}–${hhmm(end)}`, () => removeMine(`mine-${day}`, true));
 }
 function setHours(id, hours) {
   const p = state.planned.find(x => x.id === id);
@@ -492,12 +543,14 @@ function setStart(id, start) {
   savePlanned();
   render();
 }
-function removeMine(id) {
+function removeMine(id, quiet = false) {
+  const gone = state.planned.find(p => p.id === id);
   state.selected = null;
   closePop();
   state.planned = state.planned.filter(p => p.id !== id);
   savePlanned();
   render();
+  if (gone && !quiet) toast(`Removed ${fmtDay(gone.start)} ${hhmm(gone.start)}–${hhmm(gone.end)}`, () => { state.planned.push(gone); savePlanned(); render(); });
 }
 // A calendar shift counts as overtime when its title has the tag "OT"; this flips it by hand.
 function toggleOt(shift) {
@@ -632,7 +685,11 @@ function renderGrid() {
     else if (shifts.length) kind = 'ot';
     else if (bad.length) kind = 'no';
     const cls = ['cell', kind, t < today && 'past', t === today && 'today', t === state.selected && 'sel', cycleStart && 'cycle'].filter(Boolean).join(' ');
-    cells.push(el('button', { class: cls, type: 'button', 'aria-label': fmtDay(t), 'data-i': n, 'data-roll': roll, 'data-t': t, onclick: () => select(t) },
+    const list = isList();
+    const mineHere = shifts.find(x => x.mine) || bad[0];
+    const future = t >= today;
+    const rowBtn = (text, fn, extra = '') => el('button', { class: `rowbtn${extra}`, type: 'button', onclick: e => { e.stopPropagation(); fn(); } }, text);
+    cells.push(el(list ? 'div' : 'button', { class: cls, type: list ? null : 'button', 'aria-label': fmtDay(t), 'data-i': n, 'data-roll': roll, 'data-t': t, onclick: list ? null : () => select(t) },
       el('div', { class: 'top' },
         el('span', { class: 'wd' }, date.toLocaleDateString([], { weekday: 'short' })),
         el('span', { class: 'num' }, label),
@@ -643,18 +700,17 @@ function renderGrid() {
       // Each suggestion is tagged D (day or afternoon) or N (night). Separately, the
       // tile's 1st / 2nd badge sits by the date and its shift is highlighted.
       lines.map(p => el('div', { class: `pickline${p.status === 'fsat' || p.fsat ? ' f' : ''}${p.order ? ' picked' : ''}`, 'data-s': p.start, 'data-e': p.end,
-        onclick: e => {
-          e.stopPropagation(); clearPreview();
-          // Show the list the suggestion came from, with this shift selected in it.
-          const g = homeGroup(t) || state.catalogue?.groups.find(x => groupShifts(x, t).some(c => c.start === p.start && c.end === p.end));
-          if (g) { state.group = g.id; store.set('group', g.id); }
-          setShift(t, p.start, p.end);
-        } },
+        onclick: e => { e.stopPropagation(); chooseShift(t, p.start, p.end); } },
         el('span', { class: `dn${isNight(p) ? ' ns' : ''}`, title: isNight(p) ? 'Night shift' : 'Day or afternoon shift' }, isNight(p) ? 'N' : 'D'),
         `${hhmm(p.start)}–${hhmm(p.end)} ${fmtDot(p.hours)}hr`)),
-      pick && el('div', { class: 'badge', title: 'Best order to book shifts in this break, for the most hours' }, `${ordinal(pick.order)} pick`)));
+      pick && el('div', { class: 'badge', title: 'Best order to book shifts in this break, for the most hours' }, `${ordinal(pick.order)} pick`),
+      // List layout: explicit buttons, so a touch while scrolling never opens or changes anything.
+      list && mineHere && rowBtn('Remove', () => removeMine(mineHere.id), ' rm'),
+      list && !mineHere && future && day && day.kind && day.kind !== 'no' && !shifts.length && rowBtn('Other shifts', () => select(t)),
+      list && !mineHere && shifts.length > 0 && future && rowBtn('Details', () => select(t))));
   }
   $('grid').replaceChildren(...cells);
+  if (state.pending) renderConfirm();
 }
 
 // Hover guide: a line over the 7 days that make up a rolling total, with the total.
@@ -689,7 +745,10 @@ const previewCache = new Map();
 function showPreview(line) {
   clearPreview();
   if (!line || !model) return;
-  const start = Number(line.dataset.s), end = Number(line.dataset.e);
+  applyPreview(Number(line.dataset.s), Number(line.dataset.e));
+  line.classList.add('previewing');
+}
+function applyPreview(start, end) {
   const key = `${start}-${end}`;
   if (!previewCache.has(key)) {
     const withShift = [...model.fixed, { id: 'preview', start, end, ot: true }].sort(bySt);
@@ -697,7 +756,6 @@ function showPreview(line) {
   }
   const after = previewCache.get(key);
   const own = dayStartOf(start);
-  line.classList.add('previewing');
   // Only what the shift changes is marked: a day or a line that was possible and no longer is.
   for (const cell of $('grid').querySelectorAll('.cell.can, .cell.canf')) {
     const t = Number(cell.dataset.t);
@@ -728,7 +786,7 @@ function clearGuide() {
 // Clicking a day opens its popup. Clicking a day that has your own shift takes the shift off again.
 function select(t) {
   const own = onDay(model.mine, t)[0];
-  if (own) { removeMine(own.id); return; }
+  if (own && !isTouch()) { removeMine(own.id); return; }
   state.selected = t;
   renderGrid();
   renderPanel();
@@ -800,34 +858,35 @@ function render() {
 }
 
 $('grid').addEventListener('pointerover', e => { if (e.pointerType === 'mouse') showGuide(e.target.closest('.cell')); });
-$('grid').addEventListener('pointerleave', () => { clearGuide(); clearPreview(); });
-$('grid').addEventListener('pointerover', e => { if (e.pointerType !== 'mouse') return; const line = e.target.closest('.pickline'); if (line) showPreview(line); else clearPreview(); });
+$('grid').addEventListener('pointerleave', e => { if (e.pointerType !== 'mouse') return; clearGuide(); clearPreview(); if (state.pending) renderConfirm(); });
+$('grid').addEventListener('pointerover', e => { if (e.pointerType !== 'mouse' || state.pending) return; const line = e.target.closest('.pickline'); if (line) showPreview(line); else clearPreview(); });
 
-// Touch: a tap does what a click does. A long press does what hovering does:
-// on a suggestion it shows what that shift would rule out, on a day it shows
-// the 7 days behind its total. The next touch anywhere clears it.
+// Touch: a long press on a day shows the 7 days behind its total, and the next
+// touch clears it. Long presses never add, remove or open anything.
 {
   let timer = null, startX = 0, startY = 0, held = false;
   const cancel = () => { clearTimeout(timer); timer = null; };
   $('grid').addEventListener('pointerdown', e => {
     if (e.pointerType === 'mouse') return;
-    clearGuide(); clearPreview();
+    clearGuide();
     held = false; startX = e.clientX; startY = e.clientY;
-    const line = e.target.closest('.pickline'), cell = e.target.closest('.cell');
+    const cell = e.target.closest('.cell');
     cancel();
-    timer = setTimeout(() => {
-      held = true;
-      if (line) showPreview(line); else if (cell) showGuide(cell);
-      navigator.vibrate?.(12);
-    }, 450);
+    if (!cell || e.target.closest('button, .pickline')) return;
+    timer = setTimeout(() => { held = true; showGuide(cell); navigator.vibrate?.(12); }, 500);
   });
-  $('grid').addEventListener('pointermove', e => { if (timer && Math.hypot(e.clientX - startX, e.clientY - startY) > 10) cancel(); });
+  $('grid').addEventListener('pointermove', e => { if (timer && Math.hypot(e.clientX - startX, e.clientY - startY) > 8) cancel(); });
   for (const type of ['pointerup', 'pointercancel']) $('grid').addEventListener(type, cancel);
-  // The click that follows a long press is swallowed, so it does not also open the day.
+  window.addEventListener('scroll', cancel, { passive: true });
   $('grid').addEventListener('click', e => { if (held) { held = false; e.stopPropagation(); e.preventDefault(); } }, true);
   $('grid').addEventListener('contextmenu', e => { if (held || timer) e.preventDefault(); });
 }
 renderGuide();
+// Redraw when the screen crosses between the list layout and the grid.
+{
+  let wasList = isList();
+  window.addEventListener('resize', () => { if (isList() !== wasList) { wasList = isList(); if (model) renderGrid(); } });
+}
 $('load').addEventListener('click', () => loadLink($('link').value));
 $('link').addEventListener('keydown', e => { if (e.key === 'Enter') loadLink($('link').value); });
 $('file').addEventListener('change', e => { if (e.target.files[0]) loadFile(e.target.files[0]); e.target.value = ''; });

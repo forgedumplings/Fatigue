@@ -438,3 +438,40 @@ dialog#pop .side { position: static; padding: 0; border: 0; background: none; }
 /* Keep clear of notches and home indicators when installed. */
 body { padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); padding-bottom: max(40px, env(safe-area-inset-bottom)); }
 @media (min-width: 960px) { body { padding-left: max(20px, env(safe-area-inset-left)); padding-right: max(20px, env(safe-area-inset-right)); } }
+
+/* ---------- confirm bar, undo message, row buttons ---------- */
+.confirmbar { position: fixed; left: 50%; transform: translateX(-50%); bottom: max(12px, env(safe-area-inset-bottom)); z-index: 30;
+  width: min(640px, calc(100vw - 20px)); display: flex; gap: 12px; align-items: center; justify-content: space-between;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; box-shadow: 0 10px 34px rgba(0, 0, 0, .28); }
+.cb-text { display: flex; flex-direction: column; min-width: 0; border-left: 4px solid var(--ok); padding-left: 10px; }
+.cb-text.fsat { border-left-color: var(--fsat); } .cb-text.bad { border-left-color: var(--no); }
+.cb-text span { font-size: 13px; color: var(--muted); }
+.cb-btns { display: flex; gap: 8px; flex: none; }
+.cb-btns button { padding: 10px 16px; min-height: 44px; }
+body.confirming { padding-bottom: 110px; }
+.toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: max(14px, env(safe-area-inset-bottom)); z-index: 31; display: flex; gap: 14px; align-items: center;
+  background: var(--text); color: var(--bg); border-radius: 999px; padding: 10px 18px; font-size: 14px; box-shadow: 0 8px 24px rgba(0, 0, 0, .3); max-width: calc(100vw - 24px); }
+.toast button.link { color: inherit; font-weight: 700; padding: 6px 2px; }
+body.confirming .toast { bottom: 96px; }
+.rowbtn { display: none; }
+@media (max-width: 959px) {
+  .cell { cursor: default; }
+  .cell:hover { border-color: var(--line); }
+  .rowbtn { display: inline-block; justify-self: start; margin-top: 6px; padding: 8px 14px; min-height: 40px; font-size: 14px; border-radius: 9px; }
+  .rowbtn.rm { border-color: var(--no); color: var(--no); }
+  .cell .pickline { cursor: pointer; }
+  .cell .pickline.previewing { border-color: var(--accent); }
+}
+
+/* Ruled out by the chosen shift: clearly red. */
+.cell.xout { background-color: var(--no-bg); background-image: repeating-linear-gradient(135deg, transparent 0 6px, rgba(185, 28, 28, .32) 6px 9px);
+  border: 2px solid var(--no); }
+.cell.xout .free, .cell.xout .sughead, .cell.xout .pickline, .cell .x {
+  text-decoration: line-through; text-decoration-color: var(--no); text-decoration-thickness: 2px; color: var(--no); opacity: 1; font-weight: 700; }
+.cell.xout .free i, .cell.xout .free b, .cell.xout .free b.f { color: var(--no); }
+.cell.xout .pickline { background: none; border-color: var(--no); }
+.cell.xout::after { content: 'RULED OUT'; position: absolute; top: 5px; right: 6px; font-size: 10px; font-weight: 800; letter-spacing: .05em;
+  color: #fff; background: var(--no); border-radius: 4px; padding: 1px 6px; }
+.cell.xout .roll { visibility: hidden; }
+.cell.xout .rowbtn { display: none; }
+@media (max-width: 959px) { .chip span { display: block; font-size: 13px; } .cell.xout::after { top: 8px; right: 10px; font-size: 11px; } }
