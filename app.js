@@ -237,9 +237,9 @@ async function loadFile(file) {
   render();
 }
 
-// The sample: an RO roster of two day shifts, an afternoon and a 14 hour night, then four days off.
+// The sample: an RO roster of two 10 hour day shifts, a 12 hour afternoon and a 14 hour night, then four days off.
 function sampleRO(now) {
-  const pattern = [['RO DS', 7, 0, 10], ['RO DS', 7, 0, 10], ['RO AS', 13, 0, 10], ['RO NS', 18, 0, 14]];
+  const pattern = [['RO DS', 7, 0, 10], ['RO DS', 7, 0, 10], ['RO AS', 13, 0, 12], ['RO NS', 18, 0, 14]];
   const anchor = new Date(2026, 11, 3).getTime();
   const first = Math.floor((now - 40 * DAY - anchor) / (8 * DAY));
   const out = [];
