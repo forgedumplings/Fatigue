@@ -522,3 +522,9 @@ dialog.guidedlg h2 { margin: 0 0 4px; }
 dialog.guidedlg .stephead:first-child { margin-top: 10px; }
 @media (max-width: 699px) { dialog.guidedlg { margin: auto 0 0; width: 100%; max-width: 100%; border-radius: 16px 16px 0 0; max-height: 88vh; } }
 .ex span.blank { font-weight: 400; font-style: italic; color: var(--muted); }
+
+/* Step 1: the separate shift calendar comes first. */
+.needcal { border-left: 4px solid var(--accent); background: var(--none-bg); border-radius: 8px; padding: 10px 14px; margin-bottom: 14px; }
+.needcal p { margin: 0 0 6px; }
+.needcal ul { margin: 0; }
+.tips .tiphead { margin: 0 0 6px; font-weight: 600; }
