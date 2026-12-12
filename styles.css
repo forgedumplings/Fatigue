@@ -569,3 +569,6 @@ dialog.guidedlg .stephead:first-child { margin-top: 10px; }
 .ex:not(.ot):not(.off) { background: var(--work-solid); border-left-color: var(--work-solid-line); color: var(--work-ink); }
 .ex:not(.ot):not(.off) em, .ex:not(.ot):not(.off) span.blank { color: var(--work-ink-2); }
 @media (max-width: 699px), (max-height: 499px) { .cell .kindhead { font-size: 11px; } }
+
+/* 28-day line in the hover guide */
+.tip7 .tip28 { font-weight: 500; opacity: .85; }

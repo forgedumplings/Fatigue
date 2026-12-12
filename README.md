@@ -12,7 +12,7 @@ own fitness for work.
 
 - Reads shifts from a private calendar link (Google, Apple or Outlook) or an
   uploaded `.ics` file.
-- Shows the next 12 weeks: rostered shifts, days where an extra shift fits, days
+- Shows the next 20 weeks: rostered shifts, days where an extra shift fits, days
   that need a fatigue self-assessment (FSAT), and days where none is allowed.
 - Suggests a day shift and a night shift for each possible day, and the best
   first and second shift to take in each break.

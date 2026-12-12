@@ -40,7 +40,7 @@ const state = {
   rules: DEFAULT_RULES,                      // fixed: not editable in the app
   catalogue: SHIFT_GROUPS.length ? { groups: withAllRoles(SHIFT_GROUPS) } : null,   // shifts by category and weekday
   group: store.get('group', null),
-  weeks: 12,                                 // always the next 12 weeks
+  weeks: 20,                                 // always the next 20 weeks
   selected: null,               // start-of-day timestamp of the selected cell
   pending: null,                // { day, start, end }: a shift chosen but not yet confirmed
 };
@@ -278,7 +278,7 @@ const SAMPLES = [
     '- 0630-1730 0900-2200 1100-0000 1800-0645 - -', '- - - 0630-1730 0700-1830 1100-0000 1800-0645'] },
 ];
 
-const SAMPLE_WEEKS = 16;
+const SAMPLE_WEEKS = 24;
 
 function sampleShifts(sample, now) {
   const dow = (new Date(now).getDay() + 6) % 7;
@@ -483,7 +483,7 @@ function shiftButtons(day, base, ownStart) {
 // What each day could take, given a set of fixed shifts. The two hours lines come
 // from the rules alone (any start, any length); the options and suggestions come
 // from the listed shifts.
-// The calendar shows 12 weeks from the Monday of last week; these are the days from today to its end.
+// The calendar shows 20 weeks from the Monday of last week; these are the days from today to its end.
 const daysAhead = now => state.weeks * 7 - ((new Date(now).getDay() + 6) % 7) - 7;
 
 function buildDays(fixed, now) {
@@ -810,11 +810,15 @@ function showGuide(cell) {
   }
   const end = addDays(lastDay, 1), start = addDays(end, -7);
   const total = hoursInWindow(model.fixed, start, end);
-  const over = total > state.rules.max7 + 1e-6;
+  const start28 = addDays(end, -28);
+  const total28 = hoursInWindow(model.fixed, start28, end);
+  const over = total > state.rules.max7 + 1e-6, over28 = total28 > state.rules.max28 + 1e-6;
   for (let n = Math.max(0, i - 6); n <= Math.min(cells.length - 1, i); n++) cells[n].classList.add('in7', ...(over ? ['over7'] : []));
   const leftSide = Number(cell.dataset.i) % 7 < 4;    // keep the label inside the grid
-  cell.append(el('div', { class: `tip7${over ? ' over7' : ''}${leftSide ? ' left' : ''}` },
-    `${one(Math.round(total * 4) / 4)} h in the 7 days ${fmtShort(start)} to ${fmtShort(lastDay)}${block ? ' (whole block)' : ''}${over ? ` · over ${state.rules.max7}` : ''}`));
+  const q = h => one(Math.round(h * 4) / 4);
+  cell.append(el('div', { class: `tip7${over || over28 ? ' over7' : ''}${leftSide ? ' left' : ''}` },
+    el('div', {}, `${q(total)} h in the 7 days ${fmtShort(start)} to ${fmtShort(lastDay)}${block ? ' (whole block)' : ''}${over ? ` · over ${state.rules.max7}` : ''}`),
+    el('div', { class: 'tip28' }, `${q(total28)} h in the 28 days ${fmtShort(start28)} to ${fmtShort(lastDay)}${over28 ? ` · over ${state.rules.max28}` : ''}`)));
 }
 // Hover preview: pointing at a suggested shift crosses out what would no longer be
 // possible on the other days if that shift were taken.
