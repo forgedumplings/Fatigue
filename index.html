@@ -22,6 +22,7 @@
   </div>
   <div class="actions">
     <span id="status" class="status"></span>
+    <button id="guideBtn" hidden>Guide</button>
     <button id="refresh" hidden>Resync calendar</button>
     <button id="change" hidden>Change calendar</button>
   </div>
@@ -42,6 +43,7 @@
     </div>
   </div>
 
+  <div id="guideBody">
   <h3 class="stephead"><b>1</b> Set up your shifts</h3>
   <div class="guide tips">
     <ul>
@@ -66,7 +68,8 @@
   <div id="guideTabs" class="tabs" role="tablist"></div>
   <div id="guide" class="guide"></div>
 
-  <h3 class="stephead"><b>3</b> Paste the link</h3>
+  </div>
+  <h3 id="pasteHead" class="stephead"><b>3</b> Paste the link</h3>
   <div class="row">
     <input id="link" type="text" inputmode="url" placeholder="Paste your calendar link" spellcheck="false" autocomplete="off">
     <button id="load" class="primary">Load my shifts</button>
@@ -99,6 +102,11 @@
   </section>
   <div id="confirmBar" class="confirmbar" hidden></div>
   <div id="toast" class="toast" role="status" hidden></div>
+  <dialog id="guideDlg" class="guidedlg" aria-label="Guide">
+    <button id="guideClose" class="popx" aria-label="Close">×</button>
+    <h2>Guide</h2>
+    <div id="guideSlot"></div>
+  </dialog>
   <dialog id="pop" aria-label="Shifts for the day">
     <button id="popClose" class="popx" aria-label="Close">×</button>
     <div id="panel" class="side"></div>

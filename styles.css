@@ -513,3 +513,11 @@ body.confirming { padding-bottom: 72px; }
 .toast { padding: 7px 14px; font-size: 13px; gap: 10px; }
 body.confirming .toast { bottom: 62px; }
 @media (max-width: 480px) { .cb-text { flex-direction: column; align-items: flex-start; gap: 0; padding-left: 16px; position: relative; } .cb-text::before { position: absolute; left: 0; top: 6px; } }
+
+/* Guide dialog: the set-up steps, available after connecting. */
+dialog.guidedlg { border: 1px solid var(--line); border-radius: 12px; padding: 18px; width: min(1080px, calc(100vw - 24px)); max-height: calc(100vh - 32px);
+  background: var(--bg); color: var(--text); box-shadow: 0 12px 40px rgba(0, 0, 0, .3); }
+dialog.guidedlg::backdrop { background: rgba(15, 23, 42, .35); }
+dialog.guidedlg h2 { margin: 0 0 4px; }
+dialog.guidedlg .stephead:first-child { margin-top: 10px; }
+@media (max-width: 699px) { dialog.guidedlg { margin: auto 0 0; width: 100%; max-width: 100%; border-radius: 16px 16px 0 0; max-height: 88vh; } }

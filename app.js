@@ -844,6 +844,7 @@ function render() {
   $('connectPanel').hidden = has;
   $('results').hidden = !has;
   $('refresh').hidden = state.source !== 'link';
+  $('guideBtn').hidden = !has;
   $('change').hidden = !has;
   $('status').textContent = has ? state.label : '';
   if (!has) return;
@@ -886,6 +887,12 @@ renderGuide();
   let wasList = isList();
   window.addEventListener('resize', () => { if (isList() !== wasList) { wasList = isList(); if (model) renderGrid(); } });
 }
+// The set-up guide lives on the connect page; the Guide button shows the same
+// content in a dialog once a calendar is connected, and puts it back on close.
+$('guideBtn').addEventListener('click', () => { $('guideSlot').append($('guideBody')); $('guideDlg').showModal(); });
+$('guideClose').addEventListener('click', () => $('guideDlg').close());
+$('guideDlg').addEventListener('click', e => { if (e.target === $('guideDlg')) $('guideDlg').close(); });
+$('guideDlg').addEventListener('close', () => { $('connectPanel').insertBefore($('guideBody'), $('pasteHead')); });
 $('load').addEventListener('click', () => loadLink($('link').value));
 $('link').addEventListener('keydown', e => { if (e.key === 'Enter') loadLink($('link').value); });
 $('file').addEventListener('change', e => { if (e.target.files[0]) loadFile(e.target.files[0]); e.target.value = ''; });
