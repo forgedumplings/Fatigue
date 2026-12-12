@@ -23,8 +23,8 @@ own fitness for work.
 
 | Title contains | Read as |
 |---|---|
-| `OT` or `SWAP` | An extra shift |
-| `SDO`, `SICK`, `TB`, `FAMILY` or `SWAP OUT` | Not worked; left out |
+| `OT`, `SWAP`, `SWAP IN` or `TB CREDIT` | An extra shift |
+| `SDO`, `SICK`, `FAMILY`, `TB OUT` or `SWAP OUT` | Not worked; left out |
 | Anything else | A normal rostered shift |
 
 ## Rules

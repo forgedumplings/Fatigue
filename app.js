@@ -259,11 +259,11 @@ const DEFAULT_HOURS = 12.5;
 const bySt = (a, b) => a.start - b.start;
 
 // How a calendar title is read:
-//  - SDO, SICK, TB, FAMILY or SWAP OUT: a shift you are not working, left out of your hours
-//  - OT or SWAP: an additional shift, counted as overtime
+//  - SDO, SICK, FAMILY, TB OUT or SWAP OUT: a shift you are not working, left out of your hours
+//  - OT, SWAP, SWAP IN or TB CREDIT: an additional shift, counted as overtime
 //  - anything else: a normal rostered shift
-const DROPPED = /\b(SDO|SICK|TB|FAMILY|SWAP\s*OUT)\b/i;
-const EXTRA = /\b(OT|SWAP)\b/i;
+const DROPPED = /\b(SDO|SICK|FAMILY|TB\s*OUT|SWAP\s*OUT)\b/i;
+const EXTRA = /\b(OT|SWAP(\s*IN)?|TB\s*CREDIT)\b/i;
 
 function rosteredShifts() {
   return state.shifts

@@ -49,8 +49,8 @@
     <ul>
       <li><strong>Times:</strong> one timed event per shift, with the real start and finish.</li>
       <li><strong>Title:</strong> a callsign, branch name, <code>FWA</code>, or <code>THO</code>, <code>BAL</code> or <code>RO</code>.</li>
-      <li><strong>Extra shift:</strong> add <code>OT</code> or <code>SWAP</code>.</li>
-      <li><strong>Shift not worked:</strong> add <code>SDO</code>, <code>SICK</code>, <code>TB</code>, <code>FAMILY</code> or <code>SWAP OUT</code>, or delete it.</li>
+      <li><strong>Extra shift:</strong> add <code>OT</code>, <code>SWAP IN</code> or <code>TB CREDIT</code>.</li>
+      <li><strong>Shift not worked:</strong> add <code>SDO</code>, <code>SICK</code>, <code>FAMILY</code>, <code>TB OUT</code> or <code>SWAP OUT</code>, or delete it.</li>
     </ul>
     <div class="examples" aria-label="Example calendar entries">
       <div class="ex"><b>0700 – 1700</b><span>AB12</span><em>rostered</em></div>
@@ -58,8 +58,10 @@
       <div class="ex"><b>0900 – 1700</b><span>FWA</span><em>rostered</em></div>
       <div class="ex"><b>0600 – 1830</b><span>THO</span><em>rostered</em></div>
       <div class="ex ot"><b>0700 – 1730</b><span>OT AB12</span><em>extra</em></div>
-      <div class="ex ot"><b>0600 – 1800</b><span>SWAP AB12</span><em>extra</em></div>
+      <div class="ex ot"><b>0600 – 1800</b><span>SWAP IN AB12</span><em>extra</em></div>
+      <div class="ex ot"><b>0700 – 1700</b><span>TB CREDIT AB12</span><em>extra</em></div>
       <div class="ex off"><b>0700 – 1700</b><span>AB12 SICK</span><em>not counted</em></div>
+      <div class="ex off"><b>0700 – 1700</b><span>AB12 TB OUT</span><em>not counted</em></div>
       <div class="ex off"><b>0700 – 1700</b><span>AB12 SWAP OUT</span><em>not counted</em></div>
     </div>
   </div>
