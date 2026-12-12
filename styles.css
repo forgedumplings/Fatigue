@@ -550,3 +550,22 @@ dialog.guidedlg .stephead:first-child { margin-top: 10px; }
 .exgroups { display: flex; flex-direction: column; gap: 12px; }
 .exlabel { margin: 0 0 5px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
 .exlabel small { text-transform: none; letter-spacing: 0; font-weight: 400; margin-left: 6px; }
+
+/* Rostered days: a solid dark tile, so they read as already at work. */
+:root { --work-solid: #4b5563; --work-solid-line: #374151; --work-ink: #f3f4f6; --work-ink-2: #d1d5db; }
+@media (prefers-color-scheme: dark) { :root { --work-solid: #475569; --work-solid-line: #64748b; --work-ink: #f8fafc; --work-ink-2: #cbd5e1; } }
+.cell.work { background: var(--work-solid); border-color: var(--work-solid-line); color: var(--work-ink); }
+.cell.work:hover { border-color: var(--accent); }
+.cell.work .roll, .cell.work .wd, .cell.work .cyc { color: var(--work-ink-2); }
+.cell.work .roll.over { color: #fecaca; }
+.cell.work .chip.shift { color: var(--work-ink); }
+.cell.work .chip.mine { background: var(--planned-bg); color: var(--text); padding: 2px 5px; }
+.cell.work .chip.dropped { border-color: var(--work-ink-2); }
+.cell.work .chip.dropped b, .cell.work .chip.dropped span { color: var(--work-ink-2); }
+.cell .kindhead { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; white-space: nowrap; }
+.cell.work .kindhead { color: var(--work-ink-2); }
+.cell.ot .kindhead { color: var(--planned); }
+.key.shift { background: var(--work-solid); }
+.ex:not(.ot):not(.off) { background: var(--work-solid); border-left-color: var(--work-solid-line); color: var(--work-ink); }
+.ex:not(.ot):not(.off) em, .ex:not(.ot):not(.off) span.blank { color: var(--work-ink-2); }
+@media (max-width: 699px), (max-height: 499px) { .cell .kindhead { font-size: 11px; } }

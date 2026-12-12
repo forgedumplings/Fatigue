@@ -758,6 +758,9 @@ function renderGrid() {
     if (shifts.some(x => !x.ot)) kind = 'work';
     else if (shifts.length) kind = 'ot';
     else if (bad.length) kind = 'no';
+    // Rostered and overtime tiles carry a heading, like the OT possible ones.
+    const head = kind === 'work' ? 'Rostered' : kind === 'ot' ? 'Overtime' : null;
+    if (head) chips.unshift(el('div', { class: 'kindhead' }, head));
     const cls = ['cell', kind, t < today && 'past', t === today && 'today', t === state.selected && 'sel', cycleStart && 'cycle'].filter(Boolean).join(' ');
     const list = isList();
     const mineHere = shifts.find(x => x.mine) || bad[0];
