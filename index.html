@@ -43,6 +43,11 @@
     </div>
   </div>
 
+  <div class="trysample">
+    <span>Not ready yet? See how it works with an example roster.</span>
+    <button id="sample" type="button">See a sample roster</button>
+  </div>
+
   <div id="guideBody">
   <h3 class="stephead"><b>1</b> Set up your shifts</h3>
   <div class="guide tips">
@@ -61,19 +66,36 @@
       <li><strong>Extra shift:</strong> add <code>OT</code>, <code>SWAP IN</code> or <code>TB CREDIT</code>.</li>
       <li><strong>Shift not worked:</strong> add <code>SDO</code>, <code>SICK</code>, <code>FAMILY</code>, <code>CARERS</code>, <code>LEAVE</code>, <code>TB OUT</code> or <code>SWAP OUT</code>, or delete it. Its hours are not counted.</li>
     </ul>
-    <div class="examples" aria-label="Example calendar entries">
-      <div class="ex"><b>0700 – 1700</b><span>AB12</span><em>rostered</em></div>
-      <div class="ex"><b>1900 – 0700</b><span>Branch name</span><em>rostered</em></div>
-      <div class="ex"><b>0900 – 1700</b><span>FWA</span><em>rostered</em></div>
-      <div class="ex"><b>1400 – 0000</b><span>Arvo</span><em>rostered</em></div>
-      <div class="ex"><b>0700 – 1700</b><span class="blank">(no title)</span><em>rostered</em></div>
-      <div class="ex"><b>0600 – 1830</b><span>THO</span><em>rostered</em></div>
-      <div class="ex ot"><b>0700 – 1730</b><span>OT AB12</span><em>extra</em></div>
-      <div class="ex ot"><b>0600 – 1800</b><span>SWAP IN AB12</span><em>extra</em></div>
-      <div class="ex ot"><b>0700 – 1700</b><span>TB CREDIT AB12</span><em>extra</em></div>
-      <div class="ex off"><b>0700 – 1700</b><span>AB12 SICK</span><em>not counted</em></div>
-      <div class="ex off"><b>0700 – 1700</b><span>AB12 TB OUT</span><em>not counted</em></div>
-      <div class="ex off"><b>0700 – 1700</b><span>AB12 SWAP OUT</span><em>not counted</em></div>
+    <p class="tiphead">Examples:</p>
+    <div class="exgroups">
+      <div class="exgroup">
+        <p class="exlabel">Rostered shifts</p>
+        <div class="examples" aria-label="Rostered shift examples">
+          <div class="ex"><b>0700 – 1700</b><span>AB12</span><em>callsign</em></div>
+          <div class="ex"><b>1900 – 0700</b><span>Branch name</span><em>branch</em></div>
+          <div class="ex"><b>0900 – 1700</b><span>FWA</span><em>flexible work</em></div>
+          <div class="ex"><b>1400 – 0000</b><span>Arvo</span><em>shift type</em></div>
+          <div class="ex"><b>0600 – 1830</b><span>THO</span><em>site</em></div>
+          <div class="ex"><b>0700 – 1700</b><span class="blank">(no title)</span><em>blank</em></div>
+        </div>
+      </div>
+      <div class="exgroup">
+        <p class="exlabel">Extra shifts <small>counted, shown as overtime</small></p>
+        <div class="examples" aria-label="Extra shift examples">
+          <div class="ex ot"><b>0700 – 1730</b><span>OT AB12</span><em>overtime</em></div>
+          <div class="ex ot"><b>0600 – 1800</b><span>SWAP IN AB12</span><em>swap in</em></div>
+          <div class="ex ot"><b>0700 – 1700</b><span>TB CREDIT AB12</span><em>time bank credit</em></div>
+        </div>
+      </div>
+      <div class="exgroup">
+        <p class="exlabel">Shifts not worked <small>hours not counted</small></p>
+        <div class="examples" aria-label="Shift not worked examples">
+          <div class="ex off"><b>0700 – 1700</b><span>AB12 SICK</span><em>sick</em></div>
+          <div class="ex off"><b>0700 – 1700</b><span>Carers leave</span><em>leave</em></div>
+          <div class="ex off"><b>0700 – 1700</b><span>AB12 TB OUT</span><em>time bank out</em></div>
+          <div class="ex off"><b>0700 – 1700</b><span>AB12 SWAP OUT</span><em>swap out</em></div>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -91,7 +113,6 @@
 
   <p class="or">
     <label class="filebtn">Use a calendar file (.ics) instead<input id="file" type="file" accept=".ics,text/calendar" hidden></label>
-    <button id="sample" class="link">Try it with a sample roster</button>
   </p>
 </section>
 

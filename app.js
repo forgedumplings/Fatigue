@@ -1,6 +1,6 @@
 import {
   DEFAULT_RULES, H, isNight, evaluate, maxDuration, planDays, planOvertime, findBreaks,
-  hoursInWindow, sampleRoster, cycleOf, rateShift,
+  hoursInWindow, cycleOf, rateShift,
 } from './engine.js';
 import { parseShifts } from './ics.js';
 import { SHIFT_GROUPS } from './shift-list.js';
@@ -237,10 +237,25 @@ async function loadFile(file) {
   render();
 }
 
+// The sample: an RO roster of two day shifts, an afternoon and a 14 hour night, then four days off.
+function sampleRO(now) {
+  const pattern = [['RO DS', 7, 0, 10], ['RO DS', 7, 0, 10], ['RO AS', 13, 0, 10], ['RO NS', 18, 0, 14]];
+  const anchor = new Date(2026, 11, 3).getTime();
+  const first = Math.floor((now - 40 * DAY - anchor) / (8 * DAY));
+  const out = [];
+  for (let c = first; c < first + 16; c++) {
+    pattern.forEach(([title, h, m, len], i) => {
+      const d = new Date(anchor); d.setDate(d.getDate() + c * 8 + i); d.setHours(h, m, 0, 0);
+      out.push({ id: `sample-${c}-${i}`, title, start: d.getTime(), end: d.getTime() + len * H });
+    });
+  }
+  return out;
+}
+
 function useSample() {
   state.source = 'sample';
   state.label = 'Sample roster';
-  state.shifts = sampleRoster(Date.now());
+  state.shifts = sampleRO(Date.now());
   showMessage('');
   render();
 }
