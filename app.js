@@ -40,7 +40,7 @@ const state = {
   rules: DEFAULT_RULES,                      // fixed: not editable in the app
   catalogue: SHIFT_GROUPS.length ? { groups: withAllRoles(SHIFT_GROUPS) } : null,   // shifts by category and weekday
   group: store.get('group', null),
-  weeks: 8,                                  // always the next 8 weeks
+  weeks: 12,                                 // always the next 12 weeks
   selected: null,               // start-of-day timestamp of the selected cell
   pending: null,                // { day, start, end }: a shift chosen but not yet confirmed
 };
@@ -237,8 +237,8 @@ async function loadFile(file) {
   render();
 }
 
-// Sample rosters. Each runs for 12 weeks, from four weeks before this week, so the
-// rolling totals are filled from the first day shown.
+// Sample rosters. Each starts four weeks before this week, so the rolling totals are
+// filled from the first day shown, and runs to the end of the calendar.
 // Rotating rosters are written one line per week; each week moves on to the next line.
 // Repeating rosters are written as one block of days, '-' for a day off.
 const SAMPLES = [
@@ -250,12 +250,20 @@ const SAMPLES = [
     '0600-1830 1030-2300 1230-0100 1945-0630 - - -', '- - 0600-1830 0600-1830 1230-0100 1945-0630 -', '- - - - 0630-1900 0600-1830 1230-0100',
     '1945-0630 - - - - - 0600-1830', '0630-1900 1230-0100 2000-0630 - - - -', '0600-1830 0630-1900 0630-1900 1030-2300 - - -',
     '- 0600-1830 1030-2300 1230-0100 1945-0630 - -', '- - - 0600-1830 0630-1900 1230-0100 1945-0630', '- - - - 0600-1830 0600-1830 1030-2300',
-    '1230-0100 1945-0630 - - - - -', '0630-1900 0600-1830 1230-0100 1945-0630 - - -', '- - 0600-1830 0630-1900 1230-0100 1945-0630 -'] },
+    '1230-0100 1945-0630 - - - - -', '0630-1900 0600-1830 1230-0100 1945-0630 - - -', '- - 0600-1830 0630-1900 1230-0100 1945-0630 -',
+    '- - - - 0600-1830 1030-2300 1230-0100', '1945-0630 - - - - - 0600-1830', '1030-2300 1230-0100 2000-0630 - - - -',
+    '0600-1830 0630-1900 0600-1830 0630-1900 - - -', '- 0600-1830 0630-1900 1230-0100 1945-0630 - -', '- - - 0600-1830 1030-2300 1230-0100 1945-0630',
+    '- - - - 0600-1830 0600-1830 0600-1830', '1230-0100 1945-0630 - - - - -'] },
   { key: 'thocsp', name: 'THO CSP', note: 'rotating lines', title: 'THO CSP', weeks: [
     '0600-1830 1030-2300 1200-0030 1830-0630 - - -', '- - 0600-1830 0600-1830 1330-0200 1830-0630 -', '- - - 0600-1830 1030-2300 1330-0200 1830-0630',
     '- - - - - 0600-1830 1030-2300', '1200-0030 1830-0630 - - - - -', '0600-1830 0600-1830 1330-0200 1830-0630 - - -',
     '- 0600-1830 1030-2300 1200-0030 1830-0630 - -', '- - - 0600-1830 1030-2300 1330-0200 1830-0630', '- - - - - 0600-1830 0600-1830',
-    '1330-0200 1830-0630 - - - - 0600-1830', '1030-2300 1200-0030 1830-0630 - - - -', '- 0600-1830 1030-2300 1200-0030 1830-0630 - -'] },
+    '1330-0200 1830-0630 - - - - 0600-1830', '1030-2300 1200-0030 1830-0630 - - - -', '- 0600-1830 1030-2300 1200-0030 1830-0630 - -',
+    '- - - 0600-1830 0600-1830 1330-0200 1830-0630', '- - - - 0600-1830 1030-2300 1330-0200', '1830-0630 - - - - - 0600-1830',
+    '1030-2300 1200-0030 1830-0630 - - - -', '- 0600-1830 0600-1830 1330-0200 1830-0630 - -', '- - 0600-1830 1030-2300 1330-0200 1830-0630 -',
+    '- - - - 0600-1830 1030-2300 1330-0200', '1830-0630 - - - - - 0600-1900', '0600-1830 1330-0200 1830-0630 - - - -',
+    '0600-1830 1030-2300 1200-0030 1830-0630 - - -', '- - 0600-1830 1030-2300 1330-0200 1830-0630 -', '- - - - 0600-1830 0600-1830 1330-0200',
+    '1830-0630 - - - - 0600-1830 1030-2300', '1200-0030 1830-0630 - - - - -'] },
   { key: 'baldm', name: 'BAL DM', note: '4 on, 4 off', title: 'BAL DM', weeks: [
     '0630-1700 0800-1800 0900-2200 1800-0630 - - -', '- 0630-1700 0800-1800 0900-2200 1800-0630 - -', '- - 0630-1700 0800-1800 0900-2200 1800-0630 -',
     '- - - 0630-1700 0800-1800 0900-2100 1800-0630', '- - - - 0630-1700 0800-1800 0900-2100', '1800-0630 - - - - 0630-1700 0800-1800',
@@ -264,17 +272,22 @@ const SAMPLES = [
     '- - - - 0630-1730 0630-1730 0900-2200', '1100-0000 1800-0645 - - - - -', '0630-1730 0700-1830 1100-0000 1800-0645 - - -',
     '- - 0630-1730 0700-1830 1100-0000 1800-0645 -', '- - - - 0700-1830 0900-2200 1100-0000', '1800-0645 - - - - - 0630-1730',
     '0900-2200 1100-0000 1800-0700 - - - -', '0700-1830 0700-1830 0700-1830 0700-1830 - - -', '- 0630-1730 0700-1830 1100-0000 1800-0645 - -',
-    '- - - 0630-1730 0900-2200 1100-0000 1800-0645', '- - - - 0630-1730 0630-1730 0700-1830', '1100-0000 1800-0645 - - - - -'] },
+    '- - - 0630-1730 0900-2200 1100-0000 1800-0645', '- - - - 0630-1730 0630-1730 0700-1830', '1100-0000 1800-0645 - - - - -',
+    '0630-1730 0900-2200 1100-0000 1800-0645 - - -', '- - 0630-1730 0700-1830 1100-0000 1800-0645 -', '- - - - 0700-1830 0700-1830 1100-0000',
+    '1800-0645 - - - - - 0630-1730', '0700-1830 1100-0000 1800-0700 - - - -', '0700-1830 0700-1830 0700-1830 0900-2200 - - -',
+    '- 0630-1730 0900-2200 1100-0000 1800-0645 - -', '- - - 0630-1730 0700-1830 1100-0000 1800-0645'] },
 ];
+
+const SAMPLE_WEEKS = 16;
 
 function sampleShifts(sample, now) {
   const dow = (new Date(now).getDay() + 6) % 7;
   const first = addDays(dayStartOf(now), -dow - 28);       // Monday, four weeks back
   const days = [];
   if (sample.weeks) {
-    for (let w = 0; w < 12; w++) days.push(...sample.weeks[w % sample.weeks.length].split(' ').map(x => x === '-' ? '-' : `${sample.title} ${x}`));
+    for (let w = 0; w < SAMPLE_WEEKS; w++) days.push(...sample.weeks[w % sample.weeks.length].split(' ').map(x => x === '-' ? '-' : `${sample.title} ${x}`));
   } else {
-    for (let i = 0; i < 84; i++) days.push(sample.every[i % sample.every.length]);
+    for (let i = 0; i < SAMPLE_WEEKS * 7; i++) days.push(sample.every[i % sample.every.length]);
   }
   const out = [];
   days.forEach((entry, i) => {
@@ -470,8 +483,11 @@ function shiftButtons(day, base, ownStart) {
 // What each day could take, given a set of fixed shifts. The two hours lines come
 // from the rules alone (any start, any length); the options and suggestions come
 // from the listed shifts.
+// The calendar shows 12 weeks from the Monday of last week; these are the days from today to its end.
+const daysAhead = now => state.weeks * 7 - ((new Date(now).getDay() + 6) % 7) - 7;
+
 function buildDays(fixed, now) {
-  const r = state.rules, n = state.weeks * 7;
+  const r = state.rules, n = daysAhead(now);
   const days = new Map(planDays(fixed, r, now, n, state.catalogue ? dayShifts : null).map(d => [d.date, d]));
   if (state.catalogue) {
     const general = new Map(planDays(fixed, r, now, n, null).map(d => [d.date, d]));
@@ -490,7 +506,7 @@ function buildDays(fixed, now) {
 // but not counted.
 function compute() {
   const now = Date.now();
-  const until = addDays(dayStartOf(now), state.weeks * 7);
+  const until = addDays(dayStartOf(now), daysAhead(now));
   const r = state.rules;
   let fixed = rosteredShifts();
   const mine = [];
