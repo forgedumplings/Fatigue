@@ -905,6 +905,9 @@ function render() {
   $('refresh').hidden = state.source !== 'link';
   $('guideBtn').hidden = !has;
   $('change').hidden = !has;
+  // A sample goes back to the start page; a real calendar is changed from the same page.
+  $('change').textContent = state.source === 'sample' ? '← Back' : 'Change calendar';
+  $('change').classList.toggle('primary', state.source === 'sample');
   $('status').textContent = has ? state.label : '';
   if (!has) return;
 
@@ -957,7 +960,7 @@ $('link').addEventListener('keydown', e => { if (e.key === 'Enter') loadLink($('
 $('file').addEventListener('change', e => { if (e.target.files[0]) loadFile(e.target.files[0]); e.target.value = ''; });
 $('sample').replaceChildren(...SAMPLES.map(x => el('button', { type: 'button', onclick: () => useSample(x.key) }, el('b', {}, x.name), x.note && el('small', {}, x.note))));
 $('refresh').addEventListener('click', () => loadLink(state.link));
-$('change').addEventListener('click', changeCalendar);
+$('change').addEventListener('click', () => { changeCalendar(); window.scrollTo(0, 0); });
 $('pop').addEventListener('close', () => { if (state.selected != null) { state.selected = null; if (model) renderGrid(); } });
 $('pop').addEventListener('click', e => { if (e.target === $('pop')) closePop(); });   // click outside the box
 $('popClose').addEventListener('click', closePop);
