@@ -17,7 +17,7 @@ export const DEFAULT_RULES = {
   otMin: 8,            // shortest overtime shift worth suggesting
   otMax: 14,           // longest overtime shift to suggest
   maxOtPerBreak: 0,    // 0 = no cap on overtime shifts in one break
-  step: 0.25,          // duration granularity, hours
+  step: 1 / 60,        // duration granularity, hours (one minute)
   // The 28-day limit is rolling by default. Set a Monday (local date, yyyy-mm-dd)
   // to count it per roster cycle instead: fixed 28-day blocks from that date.
   cycleStart: '',
@@ -90,8 +90,12 @@ export function evaluate(shifts, cand, rules) {
     v.push({ rule: 'breakAfter', text: `Less than ${rules.minBreak} h before your next shift` });
   }
 
-  const all = [...shifts, cand].sort((a, b) => a.start - b.start);
-  const i = all.indexOf(cand);
+  // Only shifts within 35 days either side can affect any rule for this shift.
+  const from = cand.start - 35 * DAY, to = cand.end + 35 * DAY;
+  shifts = shifts.filter(s => s.end > from && s.start < to);
+  let i = shifts.findIndex(s => s.start > cand.start);
+  if (i < 0) i = shifts.length;
+  const all = [...shifts.slice(0, i), cand, ...shifts.slice(i)];
 
   // Hours limits: a shift that would take you over needs an FSAT;
   // if you are already over before it, no further overtime can be allocated.
@@ -189,9 +193,9 @@ export function evaluate(shifts, cand, rules) {
 // between rules.otMin and rules.otMax. Every rule only gets harder as the shift
 // gets longer, so binary search is safe.
 export function maxDuration(shifts, start, rules) {
-  const mk = n => ({ start, end: start + n * rules.step * H, ot: true });
-  let lo = Math.ceil(rules.otMin / rules.step);
-  let hi = Math.floor(Math.min(rules.otMax, rules.maxShift) / rules.step);
+  const mk = n => ({ start, end: start + Math.round(n * rules.step * H), ot: true });
+  let lo = Math.ceil(rules.otMin / rules.step - 1e-9);
+  let hi = Math.floor(Math.min(rules.otMax, rules.maxShift) / rules.step + 1e-9);
   if (hi < lo || !evaluate(shifts, mk(lo), rules).ok) return 0;
   while (lo < hi) {
     const mid = Math.ceil((lo + hi) / 2);
@@ -227,7 +231,7 @@ function bestOption(near, date, now, rules) {
   const seven = new Date(date); seven.setHours(7, 0, 0, 0);
   const rep = starts[0] <= seven.getTime() && seven.getTime() <= last ? seven.getTime() : starts[0];
   const res = evaluate(near, { start: rep, end: rep + best * H, ot: true }, rules);
-  const longer = evaluate(near, { start: rep, end: rep + (best + rules.step) * H, ot: true }, rules);
+  const longer = evaluate(near, { start: rep, end: rep + Math.round((best + rules.step) * H), ot: true }, rules);
   return {
     hours: best, startFrom: starts[0], startTo: last, suggested: rep,
     peak7: res.peak7, needsFsat: res.fsat,
@@ -425,10 +429,19 @@ function planBreakFromList(fixed, br, rules, shiftsFor, slots) {
   if (!firsts.length) return [];
   let best = firsts.map(f => score([f])).sort(better)[0];
   if (slots >= 2) {
+    // A second shift only fits if it fits on its own, so only those are paired.
+    // Pairs that cannot beat the best on hours, or sit inside the minimum break
+    // either side of the first, are skipped without checking.
+    const gap = rules.minBreak * H;
+    const topHours = Math.max(...firsts.map(f => f.hours));
     for (const lead of firsts.filter(f => !f.fsat)) {
-      const withLead = insert(fixed, { ...lead, ot: true });
-      for (const c of cands) {
+      if (lead.hours + topHours < best.hours) continue;
+      let withLead = null;
+      for (const c of firsts) {
         if (c.start === lead.start) continue;
+        if (c.start < lead.end + gap && c.end > lead.start - gap) continue;
+        if (lead.hours + c.hours < best.hours) continue;
+        withLead ??= insert(fixed, { ...lead, ot: true });
         const second = rate(withLead, c);
         if (!second) continue;
         const sc = score([lead, second]);
