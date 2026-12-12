@@ -695,7 +695,7 @@ function renderGrid() {
     const rowBtn = (text, fn, extra = '') => el('button', { class: `rowbtn${extra}`, type: 'button', onclick: e => { e.stopPropagation(); fn(); } }, text);
     cells.push(el(list ? 'div' : 'button', { class: cls, type: list ? null : 'button', 'aria-label': fmtDay(t), 'data-i': n, 'data-roll': roll, 'data-t': t, onclick: list ? null : () => select(t) },
       el('div', { class: 'top' },
-        el('span', { class: 'wd' }, date.toLocaleDateString([], { weekday: 'short' })),
+        el('span', { class: 'wd' }, t === today ? 'Today' : date.toLocaleDateString([], { weekday: 'short' })),
         el('span', { class: 'num' }, label),
         roll > 0 && el('span', { class: `roll${roll > r.max7 + 1e-6 ? ' over' : ''}`, title: 'Hours in the 7 days to the end of this day' }, `${one(Math.round(roll * 4) / 4)} h`)),
       cycleStart && el('div', { class: 'cyc' }, 'Cycle starts'),
