@@ -325,8 +325,9 @@ function homeGroup(day) {
   const mine = nearby.map(key);
   // A site named in most of the titles (THO, BAL, RO) narrows the choice to that site.
   const sites = [...new Set(state.catalogue.groups.map(g => g.site))];
-  // The same goes for a role. WES means THO; HIC, HICA or EOS means CSP; HUB means DM.
-  const SITE_WORDS = { THO: 'THO|WES' }, ROLE_WORDS = { CSP: 'CSP|HICA?|EOS', DM: 'DM|DTM|HUB' };
+  // The same goes for a role. WES means THO; HIC, HICA or EOS means CSP; HUB means DM;
+  // Day, Arvo and Night (or DS, AS and NS) pick the matching RO list.
+  const SITE_WORDS = { THO: 'THO|WES' }, ROLE_WORDS = { CSP: 'CSP|HICA?|EOS', DM: 'DM|DTM|HUB', DS: 'DS|DAYS?', AS: 'AS|ARVOS?|AFTERNOONS?', NS: 'NS|NIGHTS?' };
   const mostly = words => nearby.filter(s => new RegExp(String.raw`\b(${words})\b`, 'i').test(s.title)).length * 2 > nearby.length;
   const named = sites.find(site => mostly(SITE_WORDS[site] || site));
   const role = Object.keys(ROLE_WORDS).find(r => mostly(ROLE_WORDS[r]));
