@@ -748,7 +748,7 @@ function renderGrid() {
       } else {
         const lo = Number.isInteger(day.min) ? String(day.min) : fmtDot(day.min);
         free = el('div', { class: 'free' }, el('i', {}, 'OT possible'),
-          day.plainMax > 0 && el('b', {}, `${day.plainMax > day.min ? `${lo}–` : ''}${fmtDot(day.plainMax)}hr <${r.max7}`),
+          day.plainMax > 0 && el('b', {}, `${day.plainMax > day.min ? `${lo}–` : ''}${fmtDot(day.plainMax)}hr ≤${r.max7}`),
           day.fsatMax > day.plainMax && el('b', { class: 'f' }, day.plainMax > 0
             ? `>${fmtDot(day.plainMax)}–${fmtHM(day.fsatMax)} FSAT`
             : `${lo}–${fmtHM(day.fsatMax)} FSAT`));
