@@ -24,7 +24,7 @@ own fitness for work.
 | Title contains | Read as |
 |---|---|
 | `OT`, `SWAP`, `SWAP IN` or `TB CREDIT` | An extra shift |
-| `SDO`, `SICK`, `FAMILY`, `TB OUT` or `SWAP OUT` | Not worked; left out |
+| `SDO`, `SICK`, `FAMILY`, `CARERS`, `LEAVE`, `TB OUT` or `SWAP OUT` | Not worked; its hours are not counted |
 | Anything else, including a callsign, branch name, `FWA`, `Day`, `Arvo`, `Night`, `DS`, `AS`, `NS` or no title | A normal rostered shift |
 
 ## Rules
