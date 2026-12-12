@@ -452,7 +452,8 @@ function compute() {
   homeRoster = fixed.filter(x => !x.mine);
   const plan = planOvertime(fixed, r, now, until, state.catalogue ? dayShifts : null);
   const days = buildDays(fixed, now);
-  model = { now, until, fixed, mine, plan, days };
+  const dropped = state.shifts.filter(x => !state.ignored.includes(x.id) && DROPPED.test(x.title));
+  model = { now, until, fixed, mine, plan, days, dropped };
 }
 
 const savePlanned = () => store.set('planned', state.planned);
@@ -653,6 +654,9 @@ function renderGrid() {
       else if (s.ot) chips.push(el('div', { class: 'chip mine' }, el('b', {}, `OT ${fmtH(lenOf(s))}`), el('span', {}, s.title)));
       else chips.push(el('div', { class: 'chip shift' }, el('b', {}, `${fmtTime(s.start)}–${fmtTime(s.end)}`), el('span', {}, s.title)));
     }
+    // Leave and other shifts not worked stay visible, marked as not counted.
+    for (const s of onDay(model.dropped, t)) chips.push(el('div', { class: 'chip dropped', title: 'Not worked: its hours are not counted' },
+      el('b', {}, `${hhmm(s.start)}–${hhmm(s.end)}`), el('span', {}, `${s.title} · not counted`)));
     for (const s of bad) chips.push(el('div', { class: 'chip bad' }, el('b', {}, `OT ${hhmm(s.start)}–${hhmm(s.end)}`), el('span', {}, `${fmtDot(lenOf(s))}hr · not allowed`)));
 
     let kind = '', free = null;

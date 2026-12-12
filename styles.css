@@ -528,3 +528,8 @@ dialog.guidedlg .stephead:first-child { margin-top: 10px; }
 .needcal p { margin: 0 0 6px; }
 .needcal ul { margin: 0; }
 .tips .tiphead { margin: 0 0 6px; font-weight: 600; }
+
+/* A shift not worked (leave, sick, swap out): shown, but clearly not counted. */
+.chip.dropped { background: none; border: 1px dashed var(--line); border-left: 3px dashed var(--none); padding: 2px 5px; }
+.chip.dropped b { text-decoration: line-through; color: var(--muted); }
+.chip.dropped span { color: var(--muted); font-style: italic; }
