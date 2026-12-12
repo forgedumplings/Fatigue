@@ -237,25 +237,64 @@ async function loadFile(file) {
   render();
 }
 
-// The sample: an RO roster of two 10 hour day shifts, a 12 hour afternoon and a 14 hour night, then four days off.
-function sampleRO(now) {
-  const pattern = [['RO DS', 7, 0, 10], ['RO DS', 7, 0, 10], ['RO AS', 13, 0, 12], ['RO NS', 18, 0, 14]];
-  const anchor = new Date(2026, 11, 3).getTime();
-  const first = Math.floor((now - 40 * DAY - anchor) / (8 * DAY));
-  const out = [];
-  for (let c = first; c < first + 16; c++) {
-    pattern.forEach(([title, h, m, len], i) => {
-      const d = new Date(anchor); d.setDate(d.getDate() + c * 8 + i); d.setHours(h, m, 0, 0);
-      out.push({ id: `sample-${c}-${i}`, title, start: d.getTime(), end: d.getTime() + len * H });
-    });
+// Sample rosters. Each runs for 12 weeks, from four weeks before this week, so the
+// rolling totals are filled from the first day shown.
+// Rotating rosters are written one line per week; each week moves on to the next line.
+// Repeating rosters are written as one block of days, '-' for a day off.
+const SAMPLES = [
+  { key: 'ro1014', name: 'RO 10/14', note: '2 days, 2 nights, 4 off', every: [
+    'RO DS 0700-1700', 'RO DS 0700-1700', 'RO NS 1700-0700', 'RO NS 1700-0700', '-', '-', '-', '-'] },
+  { key: 'roblend', name: 'RO blended', note: '2 days, afternoon, night, 4 off', every: [
+    'RO DS 0700-1700', 'RO DS 0700-1700', 'RO AS 1300-0100', 'RO NS 1800-0800', '-', '-', '-', '-'] },
+  { key: 'thodm', name: 'THO DM', note: 'rotating lines', title: 'THO DM', weeks: [
+    '0600-1830 1030-2300 1230-0100 1945-0630 - - -', '- - 0600-1830 0600-1830 1230-0100 1945-0630 -', '- - - - 0630-1900 0600-1830 1230-0100',
+    '1945-0630 - - - - - 0600-1830', '0630-1900 1230-0100 2000-0630 - - - -', '0600-1830 0630-1900 0630-1900 1030-2300 - - -',
+    '- 0600-1830 1030-2300 1230-0100 1945-0630 - -', '- - - 0600-1830 0630-1900 1230-0100 1945-0630', '- - - - 0600-1830 0600-1830 1030-2300',
+    '1230-0100 1945-0630 - - - - -', '0630-1900 0600-1830 1230-0100 1945-0630 - - -', '- - 0600-1830 0630-1900 1230-0100 1945-0630 -'] },
+  { key: 'thocsp', name: 'THO CSP', note: 'rotating lines', title: 'THO CSP', weeks: [
+    '0600-1830 1030-2300 1200-0030 1830-0630 - - -', '- - 0600-1830 0600-1830 1330-0200 1830-0630 -', '- - - 0600-1830 1030-2300 1330-0200 1830-0630',
+    '- - - - - 0600-1830 1030-2300', '1200-0030 1830-0630 - - - - -', '0600-1830 0600-1830 1330-0200 1830-0630 - - -',
+    '- 0600-1830 1030-2300 1200-0030 1830-0630 - -', '- - - 0600-1830 1030-2300 1330-0200 1830-0630', '- - - - - 0600-1830 0600-1830',
+    '1330-0200 1830-0630 - - - - 0600-1830', '1030-2300 1200-0030 1830-0630 - - - -', '- 0600-1830 1030-2300 1200-0030 1830-0630 - -'] },
+  { key: 'baldm', name: 'BAL DM', note: '4 on, 4 off', title: 'BAL DM', weeks: [
+    '0630-1700 0800-1800 0900-2200 1800-0630 - - -', '- 0630-1700 0800-1800 0900-2200 1800-0630 - -', '- - 0630-1700 0800-1800 0900-2200 1800-0630 -',
+    '- - - 0630-1700 0800-1800 0900-2100 1800-0630', '- - - - 0630-1700 0800-1800 0900-2100', '1800-0630 - - - - 0630-1700 0800-1800',
+    '0900-2200 1800-0630 - - - - 0630-1700', '0800-1800 0900-2200 1800-0630 - - - -'] },
+  { key: 'balcsp', name: 'BAL CSP', note: 'rotating lines', title: 'BAL CSP', weeks: [
+    '- - - - 0630-1730 0630-1730 0900-2200', '1100-0000 1800-0645 - - - - -', '0630-1730 0700-1830 1100-0000 1800-0645 - - -',
+    '- - 0630-1730 0700-1830 1100-0000 1800-0645 -', '- - - - 0700-1830 0900-2200 1100-0000', '1800-0645 - - - - - 0630-1730',
+    '0900-2200 1100-0000 1800-0700 - - - -', '0700-1830 0700-1830 0700-1830 0700-1830 - - -', '- 0630-1730 0700-1830 1100-0000 1800-0645 - -',
+    '- - - 0630-1730 0900-2200 1100-0000 1800-0645', '- - - - 0630-1730 0630-1730 0700-1830', '1100-0000 1800-0645 - - - - -'] },
+];
+
+function sampleShifts(sample, now) {
+  const dow = (new Date(now).getDay() + 6) % 7;
+  const first = addDays(dayStartOf(now), -dow - 28);       // Monday, four weeks back
+  const days = [];
+  if (sample.weeks) {
+    for (let w = 0; w < 12; w++) days.push(...sample.weeks[w % sample.weeks.length].split(' ').map(x => x === '-' ? '-' : `${sample.title} ${x}`));
+  } else {
+    for (let i = 0; i < 84; i++) days.push(sample.every[i % sample.every.length]);
   }
+  const out = [];
+  days.forEach((entry, i) => {
+    const m = entry.match(/^(.*?)\s*(\d\d)(\d\d)-(\d\d)(\d\d)$/);
+    if (!m) return;
+    const d = new Date(addDays(first, i));
+    const start = d.setHours(+m[2], +m[3], 0, 0);
+    let end = new Date(addDays(first, i)).setHours(+m[4], +m[5], 0, 0);
+    if (end <= start) end = new Date(addDays(first, i + 1)).setHours(+m[4], +m[5], 0, 0);
+    out.push({ id: `sample-${sample.key}-${i}`, title: m[1], start, end });
+  });
   return out;
 }
 
-function useSample() {
+function useSample(key) {
+  const sample = SAMPLES.find(x => x.key === key) || SAMPLES[0];
   state.source = 'sample';
-  state.label = 'Sample roster';
-  state.shifts = sampleRO(Date.now());
+  state.label = `Sample: ${sample.name}`;
+  state.shifts = sampleShifts(sample, Date.now());
+  state.pending = null;
   showMessage('');
   render();
 }
@@ -916,7 +955,7 @@ $('guideDlg').addEventListener('close', () => { $('connectPanel').insertBefore($
 $('load').addEventListener('click', () => loadLink($('link').value));
 $('link').addEventListener('keydown', e => { if (e.key === 'Enter') loadLink($('link').value); });
 $('file').addEventListener('change', e => { if (e.target.files[0]) loadFile(e.target.files[0]); e.target.value = ''; });
-$('sample').addEventListener('click', useSample);
+$('sample').replaceChildren(...SAMPLES.map(x => el('button', { type: 'button', onclick: () => useSample(x.key) }, el('b', {}, x.name), x.note && el('small', {}, x.note))));
 $('refresh').addEventListener('click', () => loadLink(state.link));
 $('change').addEventListener('click', changeCalendar);
 $('pop').addEventListener('close', () => { if (state.selected != null) { state.selected = null; if (model) renderGrid(); } });
